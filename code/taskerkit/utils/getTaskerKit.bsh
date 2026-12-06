@@ -1,0 +1,13 @@
+importCommands("taskerkit");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+
+getTaskerKit() {
+    This old = taskerKit == void ? tasker.getJavaVariable("taskerKit") : taskerKit;
+    if (old != null) {
+        return old;
+    } else {
+        throw new JavaCodeException("taskerKit is null, it might be cleared after monitor start or not initialized");
+    }
+}

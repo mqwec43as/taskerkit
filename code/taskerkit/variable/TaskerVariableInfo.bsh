@@ -1,0 +1,417 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable");
+
+import bsh.This;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import android.os.Bundle;
+import java.util.UUID;
+
+TaskerVariableInfo() {
+    This taskerKit = getTaskerKit();
+    This KitDatabase = taskerKit.KitDatabase;
+
+	final int TYPE_LOCAL = 1 << 0;
+	final int TYPE_GLOBAL = 1 << 1;
+	final int TYPE_TASK = 1 << 2;
+	final int TYPE_PROFILE = 1 << 3;
+	final int TYPE_PROJECT = 1 << 4;
+	final int TYPE_BUILTIN = 1 << 5;
+	final int TYPE_ARRAY = 1 << 6;
+	final int TYPE_JSON = 1 << 7;
+	final int TYPE_NORMAL = 1 << 8;
+	final int TYPE_RECALLED = 1 << 9;
+	final int TYPE_NEW = 1 << 10;
+	final int TYPE_UPDATED = 1 << 11;
+	final int TYPE_DELETED = 1 << 12;
+	final int TYPE_ERROR = 1 << 13;
+
+	/*
+	 * By profile should be assigned when
+	 *  logged as the first action tasker.task.actionIndex == 0
+	 *  is not built-in and not scope variables
+	 *  the task is fired by profile, can be checked via tasker.task.profileId != null;
+	 */
+	final int TYPE_BY_PROFILE = 1 << 9;
+
+	/*
+	 * Similar to type by profile but the task is not fired by profile
+	 */
+	final int TYPE_BY_OTHER = 1 << 10;
+
+	final int TYPE_ALL = TYPE_LOCAL | TYPE_GLOBAL | TYPE_TASK | TYPE_PROFILE | TYPE_PROJECT | TYPE_BUILTIN | TYPE_ARRAY | TYPE_JSON | TYPE_NORMAL | TYPE_BY_PROFILE | TYPE_BY_OTHER | TYPE_ERROR;
+
+	final String STRUCTURE_IDENTIFIER_KEY = "#@superstructuretypeyeaaahh@#";
+	final String EXTRA_VARIABLE = "netdinglischandroidtaskermextraprofilevariables";
+	final String CALLER_EXTRA_VARIABLE = "caller_netdinglischandroidtaskermextraprofilevariables";
+	final String TASKER_CURRENT_ACTION_VARIABLE = "tasker_current_action_number";
+
+	final String PROJECT_SCOPE_IDENTIFIER = "pj";
+	final String PROFILE_SCOPE_IDENTIFIER = "pr";
+	final String TASK_SCOPE_IDENTIFIER = "ts";
+
+	String[] BUILTIN_VARIABLES = {
+		"caller\\d+",
+		"qtime",
+		"priority",
+		CALLER_EXTRA_VARIABLE,
+		EXTRA_VARIABLE,
+		"tasker_current_action_number"
+	};
+
+
+	final String BUILTIN_VARIABLES_REGEX_STR = "(" + String.join("|", BUILTIN_VARIABLES) + ")";
+	final Pattern BUILTIN_VARIABLE_REGEX = Pattern.compile(BUILTIN_VARIABLES_REGEX_STR);
+
+	/*
+	 * Tasker variables arrays end with number and at least an alphabet character
+	 * e.g aa_a1 
+	 * false aa_1
+	 */
+	final Pattern ARRAY_REGEX = Pattern.compile(".*[a-zA-Z]\\d+");
+
+	String getNormalizeName(String variableName) {
+		if (variableName.startsWith("%")) {
+			variableName = variableName.substring(1);
+		}
+		return variableName;
+	}
+
+	boolean isStructureIdentifier(String variableName) {
+		return variableName.contains(STRUCTURE_IDENTIFIER_KEY);
+	}
+
+	/*
+	 * Global variable in Tasker at least have capital letter
+	 */
+	boolean isGlobal(String variableName) {
+		variableName = getNormalizeName(variableName);
+		return variableName.matches("[A-Z].*");
+	}
+
+	boolean isBuiltIn(String variableName) {
+		variableName = getNormalizeName(variableName);
+		return BUILTIN_VARIABLE_REGEX.matcher(variableName).matches();
+	}
+
+	boolean isExtra(String variableName) {
+		variableName = getNormalizeName(variableName);
+		return variableName.equals(EXTRA_VARIABLE);
+	}
+
+	boolean isCallerExtra(String variableName) {
+		variableName = getNormalizeName(variableName);
+		return variableName.equals(CALLER_EXTRA_VARIABLE);
+	}
+
+	boolean isArray(String variableName) {
+		variableName = getNormalizeName(variableName);
+		return ARRAY_REGEX.matcher(variableName).matches();
+	}
+
+	boolean isError(String variableName) {
+		variableName = getNormalizeName(variableName);
+		return variableName.equals("err") || variableName.equals("errmsg");
+	}
+
+	boolean isJson(String input) {
+		if (input == null) {
+			return false;
+		}
+		String trimmed = input.trim();
+		if (!((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+				(trimmed.startsWith("[") && trimmed.endsWith("]")))) {
+			return false;
+		}
+		try {
+			if (trimmed.startsWith("{")) {
+				new JSONObject(trimmed);
+			} else {
+				new JSONArray(trimmed);
+			}
+			return true;
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	String getBaseName(String name) {
+		if (name.startsWith("%")) {
+			name = name.substring(1);
+		}
+		return name.replaceAll("\\d+$", "");
+	}
+
+	boolean hasFlag(int source, int flag) {
+		return (source & flag) != 0;
+	}
+
+	List getTypeAsList(int type) {
+		List types = new ArrayList();
+
+		if (hasFlag(type, TYPE_LOCAL)) {
+			types.add("local");
+		}
+
+		if (hasFlag(type, TYPE_GLOBAL)) {
+			types.add("global");
+		}
+
+		if (hasFlag(type, TYPE_TASK)) {
+			types.add("task");
+		}
+
+		if (hasFlag(type, TYPE_PROFILE)) {
+			types.add("profile");
+		}
+
+		if (hasFlag(type, TYPE_PROJECT)) {
+			types.add("project");
+		}
+
+		if (hasFlag(type, TYPE_BUILTIN)) {
+			types.add("builtin");
+		}
+
+		if (hasFlag(type, TYPE_ARRAY)) {
+			types.add("array");
+		}
+
+		if (hasFlag(type, TYPE_JSON)) {
+			types.add("json");
+		}
+
+		if (hasFlag(type, TYPE_NORMAL)) {
+			types.add("normal");
+		}
+
+		if (hasFlag(type, TYPE_BY_PROFILE)) {
+			types.add("by profile");
+		}
+
+		if (hasFlag(type, TYPE_BY_OTHER)) {
+			types.add("by other");
+		}
+
+		if (hasFlag(type, TYPE_RECALLED)) {
+			types.add("#recalled");
+		}
+
+		if (hasFlag(type, TYPE_NEW)) {
+			types.add("#new");
+		}
+
+		if (hasFlag(type, TYPE_DELETED)) {
+			types.add("#deleted");
+		}
+
+		if (hasFlag(type, TYPE_ERROR)) {
+			types.add("error");
+		}
+
+		return types;
+	}
+
+	String[] getTypeAsString(int type) {
+		return getTypeAsList(type).toArray(new String[0]);
+	}
+
+	List getCallers(Map taskerVariables) {
+		List caller = new ArrayList();
+		for (String key: taskerVariables.keySet()) {
+			if (key.startsWith("caller")) {
+				caller.add(taskerVariables.get(key));
+			}
+		}
+		return caller;
+	}
+
+    getScopeVariables(Bundle vars) {
+		This scopeVariables = ScopeVariableGroup();
+		String extraFormat = vars.get("%" + EXTRA_VARIABLE);
+		scopeVariables.setSource(extraFormat);
+		return scopeVariables;
+	}
+
+    getRowDataFormat(This taskerVariable) {
+        Object[] rowData = {
+			taskerVariable.name,
+			taskerVariable.value,
+			taskerVariable.type,
+			taskerVariable.uuid
+		};
+        return KitDatabase.createRow(rowData);
+    }
+
+	getTaskVariables(JavaCodeSceneV2Helper source) {
+        this.namespace.name = "TaskVariables";
+		final TaskForHelper task = source.task;
+		final Bundle vars = new Bundle(source.taskVariables);
+        final Map taskerVariables = new HashMap();
+        final Map rowDatas = new HashMap();
+		final long time = System.currentTimeMillis();
+		final UUID uuid = UUID.randomUUID();
+		final List callers = new ArrayList();
+		final List uniqueNames = new ArrayList();
+		boolean isLoaded;
+		boolean hasScopeVariables;
+		This scopeVariables;
+		boolean isFiredByProfile = task.profileId != null;
+		int actionIndex = -1;
+		if (vars.containsKey("%" + TASKER_CURRENT_ACTION_VARIABLE)) actionIndex = Integer.parseInt(vars.get("%" + TASKER_CURRENT_ACTION_VARIABLE)) - 1;
+		
+		void setActionIndex(int actionIndex) {
+			this.actionIndex = actionIndex;
+		}
+
+        boolean hasScopeVariables() {
+            return hasScopeVariables;
+        }
+
+        boolean isScopeVariable(String name) {
+            return scopeVariables.isScopeVariable(name);
+        }
+
+        List getVariables() {
+            return new ArrayList(taskerVariables.values());
+        }
+
+        List getRowDatas() {
+            return new ArrayList(rowDatas.values());
+        }
+
+		This getVariable(String name) {
+			return taskerVariables.get(name);
+		}
+
+		List getArrays(String baseName) {
+			List arrays = new ArrayList();
+			for (This taskerVariable: taskerVariables.values()) {
+				if (taskerVariable.getBaseName().equals(baseName)) {
+					arrays.add(taskerVariable);
+				}
+			}
+			return arrays;
+		}
+
+        UUID getUUID() {
+            return uuid;
+        }
+
+        This getScopeVariables() {
+            return scopeVariables;
+        }
+
+		String getFlexibleTaskName() {
+			String name = task.name;
+			if (name == null) {
+				name = "Task " + task.taskId;
+			}
+			return name;
+		}
+
+		List getCallers() {
+			callers.clear();
+			boolean notFound;
+			int index;
+			while (!notFound) {
+				index++;
+				String caller = vars.get("%caller" + index);
+				if (caller != null) {
+					callers.add(caller);
+				} else {
+					notFound = true;
+				}
+			}
+			return callers;
+		}
+
+		void load() {
+			if (isLoaded) {
+				return;
+			} 
+
+			try {
+				scopeVariables = getScopeVariables(vars);
+				hasScopeVariables = true;
+			} catch (e) {
+				hasScopeVariables = false;
+			}
+			getCallers();
+
+			Set keySet = vars.keySet();
+			Iterator iterator = keySet.iterator();
+
+			while (iterator.hasNext()) {
+				This taskerVariable = TaskerVariable();
+				String key = iterator.next();
+				taskerVariable.setName(key);
+
+				//* Skip if it's structure identifier
+				if (isStructureIdentifier(taskerVariable.name)) {
+					continue;
+				}
+
+				Object value = vars.get(key);
+				taskerVariable.setValue(value);
+				taskerVariable.setUUID(uuid);
+				boolean isScope;
+				boolean isBuiltIn;
+				boolean isArray;
+
+				if (hasScopeVariables() && isScopeVariable(taskerVariable.name)) {
+					isScope = true;
+					int type = scopeVariables.getType(taskerVariable.name);
+					taskerVariable.setScope(type);
+				} else if (isBuiltIn(taskerVariable.name)) {
+					isBuiltIn = true;
+					taskerVariable.addType(TYPE_BUILTIN);
+				} else {
+					taskerVariable.addType(TYPE_LOCAL);
+				}
+
+				if (isJson(value)) {
+					taskerVariable.addType(TYPE_JSON);
+				}
+
+				if (isArray(taskerVariable.name)) {
+					isArray = true;
+					taskerVariable.addType(TYPE_ARRAY);
+				} else {
+					taskerVariable.addType(TYPE_NORMAL);
+					if (isError(taskerVariable.name)) {
+						taskerVariable.addType(TYPE_ERROR);
+					}
+				}
+
+				String baseName = taskerVariable.name;
+				if (isArray && !uniqueNames.contains(baseName)) {
+					baseName = taskerVariable.getBaseName();
+					uniqueNames.add(baseName);
+				}
+
+				if (actionIndex == 0 && !isBuiltIn && !isScope) {
+					if (isFiredByProfile) {
+						taskerVariable.addType(TYPE_BY_PROFILE);
+					} else {
+						taskerVariable.addType(TYPE_BY_OTHER);
+					}
+				}
+				String rowData = getRowDataFormat(taskerVariable);
+				rowDatas.put(key, rowData);
+				taskerVariables.put(key, taskerVariable);
+			}
+
+			isLoaded = true;
+		}
+
+        return this;
+	}
+
+	return this;
+}

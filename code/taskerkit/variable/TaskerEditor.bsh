@@ -1,0 +1,674 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.accessibility.main");
+importCommands("taskerkit.accessibility.actions");
+importCommands("taskerkit.accessibility.global");
+importCommands("taskerkit.accessibility.config");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable.eval");
+importCommands("taskerkit.task");
+
+import android.view.View;
+import android.view.Window;
+import android.view.Gravity;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.TextView;
+import android.widget.FrameLayout;
+import android.graphics.Color;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.text.Editable;
+import com.google.android.material.textfield.TextInputLayout;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.textview.MaterialTextView;
+import android.widget.CompoundButton;
+import android.content.Context;
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import android.view.HapticFeedbackConstants;
+import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputFilter;
+import android.text.Spanned;
+	
+
+/* ───────────────────────────────────────────────────────────────
+ * Edit variable from focused field
+ ───────────────────────────────────────────────────────────────*/
+TaskerEditor() {
+	This taskerKit = getTaskerKit();
+	taskerKit.addView(this);
+	This VariableEvaluator = taskerKit.VariableEvaluator;
+	This SavedVariablesManager = taskerKit.SavedVariablesManager;
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	This focusManager = FocusManager();
+	int EDIT_MODE = 0;
+	int EVALUATE_MODE = 1;
+
+	final String LOG_NOT_READY = "Log may not be ready";
+	final This TOP = this;
+	int mode;
+
+	TextInputEditText editText;
+	FrameLayout root;
+	MaterialTextView detailsTextView;
+	This tm;
+	boolean isActionEdit;
+	String codeText;
+	float maxWidth = 0.5f;
+
+	This KitInfo = KitInfo();
+	Handler mainHandler;
+	String originalText = "";
+	String selectedLogId;
+	Chip modeChip;
+	Chip liveChip;
+	boolean initiating = true;
+	int lastCursorPosition; 
+	boolean focusMode;
+
+	This savedDialog;
+	This varsDialog;
+	This liveDialog;
+	int referenceTaskId = -1;
+    List viewList = new ArrayList();
+
+	InputFilter blockInputFilter = new InputFilter() {
+		public CharSequence filter(CharSequence source, int start, int end, Spanned dest, int dstart, int dend) {
+			// Don't allow any changes
+			setDetails("Turn off evaluate mode first");
+			if (source.length() == 0 && dstart != dend) {
+				return dest.subSequence(dstart, dend); 
+			}
+			return ""; // Ignore new text
+		}
+	};
+
+	setFocusable(boolean state) {
+		if (state) {
+			editText.setFocusable(true);
+			editText.setFocusableInTouchMode(true);
+		} else {
+			editText.setFocusable(false);
+			editText.setTextIsSelectable(true);
+		}
+	}
+
+	void setText(String text) {
+		if (editText != null) {
+			editText.setText(text);
+		}
+	}
+
+	void resetSelection() {
+		if (editText == null) return;
+		if (lastCursorPosition >= 0 && lastCursorPosition <= editText.getText().length()) {
+			editText.setSelection(lastCursorPosition);
+		} else {
+			editText.setSelection(editText.getText().length());
+		}
+	}
+
+	void appendText(String text) {
+		if (mode != EDIT_MODE) {
+			setDetails("Switch to edit mode first");
+			return;
+		}
+		int cursorPosition = editText.getSelectionStart();
+		if (editText.getText() != null) {
+			editText.getText().insert(cursorPosition, text);
+		}
+	}
+
+	void setLogId(String logId) {
+		super.selectedLogId = logId;
+	}
+
+	void removeLogId() {
+		super.selectedLogId = null;
+	}
+
+	void blockInput(boolean block) {
+		if (block) {
+			editText.setFilters(new InputFilter[]{blockInputFilter});
+		} else {
+			editText.setFilters(new InputFilter[]{});
+		}
+	}
+
+	boolean isInputBlocked() {
+		return editText.getFilters().length > 0;
+	}
+
+	void evaluate(String logId) {
+		String source = this.caller.namespace.name;
+		if (logId == null && !liveChip.isChecked()) {
+			setDetails("Assign log first");
+			return;
+		}
+
+		if (mode != EVALUATE_MODE) {
+			setDetails("Switch to evaluate mode first");
+			return;
+		}
+
+		if (originalText == null) {
+			setDetails("No text to evaluate");
+			return;
+		}
+
+		if (originalText.isEmpty()) {
+			setDetails("No text to evaluate");
+			return;
+		}
+
+		setDetails("Evaluating . . .");
+
+		String evalText = originalText;
+		log("Evaluating @" + logId + ": " + evalText);
+
+		blockInput(false);
+		setText(evalText);
+		blockInput(true);
+
+
+		setEval(This data) {
+			Runnable post = new Runnable() {
+				run() {
+					String resultText = data.result;
+					String idShort;
+
+					if (liveChip.isChecked()) {
+						idShort = "Live vars";
+					} else {
+						idShort = logId.substring(logId.lastIndexOf("-") + 1);
+					}
+
+					if (resultText.equals(evalText)) {
+						setDetails("No changes detected. @" + idShort);
+					} else if (resultText != null) {
+						setDetails("Evaluated. @" + idShort);
+						blockInput(false);
+						setText(resultText);
+						blockInput(true);
+					}
+				}
+			};
+			TOP.post(post);
+		}
+
+		withLogIdListener() {
+			onEvaluated(This data) {
+				setEval(data);
+			}
+			return this;
+		}
+
+		withLiveListener() {
+			getVariables() {
+				This taskVars = TaskerVariableInfo.getTaskVariables(taskerKit.currentAction.target);
+				taskVars.load();
+				return taskVars.getVariables();
+			}
+
+			onEvaluated(This data) {
+				setEval(data);
+			}
+			return this;
+		}
+
+		if (liveChip.isChecked()) {
+			VariableEvaluator.evaluate(evalText, withLiveListener());
+		} else {
+			VariableEvaluator.evaluate(logId, evalText, withLogIdListener());
+		}
+	}
+
+	void hideKeyboard() {
+		InputMethodManager imm = context.getSystemService(Context.INPUT_METHOD_SERVICE);
+		imm.hideSoftInputFromWindow(editText.getWindowToken(), 0);
+	}
+	
+	void showKeyboard() {
+		InputMethodManager imm = context.getSystemService(Context.INPUT_METHOD_SERVICE);
+		imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT);
+	}
+
+	void setMode(int mode) {
+		setDetails("");
+		switch (mode) {
+			case EDIT_MODE:
+				blockInput(false);
+				setText(originalText);
+				resetSelection();
+				super.mode = mode;
+				break;
+			case EVALUATE_MODE:
+				super.mode = mode;
+				originalText = editText.getText().toString();
+				lastCursorPosition = editText.getSelectionStart();
+				blockInput(true);
+				if (!initiating) evaluate(selectedLogId);
+				break;
+		}
+	}
+
+	boolean isActionEdit() {
+		return getUsageEvents() { "className" }.equals("net.dinglisch.android.taskerm.ActionEdit");
+	}
+
+	boolean isGenericAction() {
+		return getUsageEvents() { "className" }.equals("com.joaomgcd.taskerm.genericaction.ActivityGenericAction");
+	}
+
+	void setFocusMode(boolean mode) {
+		if (mode) {
+			super.focusMode = true;
+			focusManager = FocusManager();
+		} else {
+			super.focusMode = false;
+			focusManager = null;
+		}
+	}
+
+	void setDetails(String details) {
+		if (detailsTextView == null) return;
+		if (detailsTextView.getText().equals(details)) return;
+		detailsTextView.setText(details);
+	}
+
+	void copy() {
+		String script = editText.getText().toString();
+		setClipboard(script);
+		setDetails("Copied to clipboard");
+	}
+
+	String getLines() {
+		String fullText = editText.getText().toString();
+		int start = editText.getSelectionStart();
+		int end = editText.getSelectionEnd();
+		int lineStart = fullText.lastIndexOf('\n', start - 1) + 1;
+		int lineEnd = fullText.indexOf('\n', end);
+		if (lineEnd == -1) lineEnd = fullText.length();
+		return fullText.substring(lineStart, lineEnd);
+	}
+
+	void addEditGroup() {
+		This group = MaterialChipGroup(getContext());
+		viewList.add(group.chipGroup);
+
+		groupListener() {
+			onCheckedChanged(int id, CompoundButton chip, boolean isChecked) {
+				switch (id) {
+					case KitInfo.CHIP_EVALUATE_ID:
+						if (initiating) return;
+						if (isChecked) {
+							setMode(EVALUATE_MODE);
+						} else {
+							setMode(EDIT_MODE);
+						}
+						break;
+					case KitInfo.CHIP_USE_LIVE_ID:
+						if (isChecked) {
+							setDetails("Live reference enabled");
+						} else {
+							setDetails("Live reference disabled");
+						}
+						break;
+				}
+			}
+
+			onClick(int id, Chip chip) {
+				switch(id) {
+					case KitInfo.CHIP_VAR_SOURCE_ID:
+						if (liveChip.isChecked()) {
+							setDetails("Turn off live reference first.");
+						} else {
+							showSavedDialog();
+						}
+						break;
+					case KitInfo.CHIP_NEXT_ID:
+						if (liveChip.isChecked()) {
+							setDetails("Turn off live reference first.");
+						} else {
+							nextReference();
+						}
+						break;
+					case KitInfo.CHIP_VAR_DIALOG_ID:
+						if (liveChip.isChecked()) {
+							showLiveVariablesDialog();
+						} else {
+							showVarsDialog();
+						}
+						break;
+					case KitInfo.CHIP_CLOSE_KEYBOARD_ID:
+						hideKeyboard();
+						break;
+				}
+			}
+
+			return this;
+		}
+
+		onChipCreated(int id, Chip chip) {
+			switch(id) {
+				case KitInfo.CHIP_EVALUATE_ID:
+					modeChip = chip;
+					modeChip.setChecked(mode == EVALUATE_MODE);
+					break;
+				case KitInfo.CHIP_USE_LIVE_ID:
+					liveChip = chip;
+					liveChip.setChecked(taskerKit.currentAction != null);
+					if (taskerKit.currentAction == null) {
+						liveChip.setVisibility(View.GONE);
+					}
+					break;
+			}
+		}
+		
+		group.setGroupListener(groupListener());
+		group.addChips(KitInfo.EDITOR_CHIPS, this);
+
+	}
+
+	This varDialogListener() {
+
+		onJsonPathSelected(This listDialog, This jsonDialog, This path, boolean longClick) {
+			listDialog.remove();
+			appendText(path.syntax);
+		}
+
+		onVariableSelected(This listDialog, This var, boolean longClick) {
+			// Clear when selecting non-json
+			if (longClick) {
+				appendText(var.value);
+			} else {
+				appendText("%" + var.name);
+			}
+			listDialog.remove();
+		}
+
+		onCancel(This listDialog) {}
+
+		return this;
+	}
+
+	void setVariablesDialog(This savedVarsInfo) {
+		// * Prepare vars dialog
+		varsDialog = VariablesDialog(savedVarsInfo);
+		varsDialog.setHandleJson(true);
+		setLogId(savedVarsInfo.logId);
+		varsDialog.setListener(varDialogListener());
+	}
+
+	void setLiveVariablesDialog() {
+		boolean needToRefresh = liveDialog == null;
+
+		if (liveDialog != null) {
+			needToRefresh = liveDialog.isActionIndexChanged();
+		}
+
+		if (needToRefresh) {
+			liveDialog = LiveVariablesDialog();
+			liveDialog.setListener(varDialogListener());
+			liveDialog.load();
+		}
+	}
+
+	void showLiveVariablesDialog() {
+		setLiveVariablesDialog();
+		liveDialog.show();
+	}
+
+	void setReferenceTaskId(int taskId, boolean refresh) {
+		boolean isDifferent = taskId != referenceTaskId;
+		referenceTaskId = taskId;
+		This oldVarsDialog = varsDialog;
+		varsDialog = null;
+
+		if (isDifferent || refresh) {
+			savedDialog = TaskSavedVariablesDialog(referenceTaskId);
+			int size = savedDialog.savedVarsInfos.size();
+			if (size == 0) {
+				setDetails("No log found for task " + referenceTaskId);
+			} else {
+				setDetails(size + " logs found");
+			}
+			savedDialogListener() {
+				onSavedVariablesSelected(This listDialog, This savedVarsInfo, boolean longClick) {
+					boolean different = !savedVarsInfo.logId.equals(selectedLogId);
+					selectedLogId = savedVarsInfo.logId;
+					savedDialog.remove();
+					setDetails("Loading log . . .");
+					Runnable r = new Runnable() {
+						run() {
+							setVariablesDialog(savedVarsInfo);
+							Runnable post = new Runnable() {
+								run() {
+									if (mode == EDIT_MODE) setDetails("Variable dialog is ready");
+									else {
+										String text = TOP.detailsTextView.getText().toString();
+										if (LOG_NOT_READY.equals(text)) {
+											setDetails("Variable dialog is ready");
+										}
+									}
+								}
+							};
+							post(post);
+						}
+					};
+					taskerKit.execute(r);
+					setDetails("Log selected");
+					if (mode == EVALUATE_MODE && different) evaluate(selectedLogId);
+				}
+
+				onCancel(This listDialog) {
+					if (oldVarsDialog != null) {
+						TOP.varsDialog = oldVarsDialog;
+					}
+				}
+				
+				return this;
+			}
+			savedDialog.setListener(savedDialogListener());
+		}
+	}
+
+	void showSavedDialog() {
+		setReferenceTaskId(referenceTaskId, true);
+		savedDialog.show();
+		setDetails("");
+	}
+
+	void nextReference() {
+		if (savedDialog == null) {
+			setReferenceTaskId(referenceTaskId, true);
+		}
+		int currentIndex;
+		String currentLogId;
+		int totalReferences = savedDialog.savedVarsInfos.size();
+
+		if (totalReferences == 0) {
+			setDetails("No saved references found for task " + referenceTaskId);
+			return;
+		}
+
+		if (varsDialog != null) {
+			// check currentIndex;
+			currentLogId = varsDialog.savedVarsInfo.logId;
+			for (int i = 0; i < totalReferences; i++) {
+				if (currentLogId.equals(savedDialog.savedVarsInfos.get(i).logId)) {
+					currentIndex = i;
+					break;
+				}
+			}
+
+		}
+
+		int nextIndex;
+		if (currentIndex == -1) {
+			nextIndex = 0;
+		} else {
+			nextIndex = (currentIndex + 1) % totalReferences;
+		}
+		
+		This nextSavedLogInfo = savedDialog.savedVarsInfos.get(nextIndex);
+
+		// Don't proceed if we are already on the same log
+		if (currentLogId != null && currentLogId.equals(nextSavedLogInfo.logId)) {
+			log("Already on log " + nextSavedLogInfo.logId);
+			return;
+		}
+
+		setLogId(nextSavedLogInfo.logId);
+		if (mode == EVALUATE_MODE) evaluate(nextSavedLogInfo.logId);
+		Runnable r = new Runnable() {
+			run() {
+				setVariablesDialog(nextSavedLogInfo);
+				log("Loaded log " + nextSavedLogInfo.logId + " #" + nextIndex + " of " + totalReferences + " from " + currentIndex);
+				if (mode == EDIT_MODE) setDetails("Var dialog is ready");
+			}
+		};
+		varsDialog = null;
+		if (mode == EDIT_MODE) setDetails("Loading log . . .");
+		taskerKit.execute(r);
+	}
+
+	void showVarsDialog() {
+		if (varsDialog == null) {
+			if (mode == EVALUATE_MODE) {
+				setDetails(LOG_NOT_READY);
+			} else {
+				setDetails("Select reference first");
+			}
+		} else {
+			varsDialog.show();
+		}
+	}
+
+    This config() {
+        float dimAmount = 0.5f;
+		boolean isScrollable = true;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+        List getViews(This sheet, Context context) {
+            TOP.tm = sheet.tm;
+            toolbar = new MaterialToolbar(context);
+            toolbar.setTitle("Variable Editor");
+            toolbar.setTitleCentered(true);
+            viewList.add(toolbar);
+
+            TextInputLayout inputLayout = new TextInputLayout(getContext());
+
+            editText = new TextInputEditText(inputLayout.getContext());
+            String startText = originalText;
+            editText.setText(startText);
+            editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            editText.setMaxLines(15);
+
+            editText.addTextChangedListener(new TextWatcher() {
+                beforeTextChanged(CharSequence s, int start, int count, int after) {
+                    
+                }
+                onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (TOP.mode == EDIT_MODE) {
+                        TOP.originalText = s.toString();
+                        TOP.lastCursorPosition = editText.getSelectionStart();
+                    }
+                }
+                afterTextChanged(Editable s) {
+                }
+            });
+
+            inputLayout.addView(editText);
+            viewList.add(inputLayout);
+            detailsTextView = new MaterialTextView(getContext());
+            detailsTextView.setTextSize(11);
+            viewList.add(detailsTextView);
+
+            addEditGroup();
+
+			Object[][] materialBtns = {
+				{
+					10001,
+					"Close",
+					new View.OnClickListener() {
+						onClick(View view) {
+							view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+							remove();
+						}
+					}
+				}
+			};
+
+            sheet.addButtons(viewList, materialBtns);
+            return viewList;
+        }
+
+        onDestroyed(This sheet) {
+			if (focusMode) {
+				Runnable set = new Runnable() {
+					run() {
+						focusManager.setTextToField(TOP.originalText, true);
+						focusManager.setSelection(TOP.lastCursorPosition);
+					}
+				};
+				taskerKit.execute(set);
+			}
+		}
+		
+        onError(This sheet, Object error) {
+            log(error.getMessage(), "ERROR", TOP);
+        }
+
+        onStopped(This sheet) {
+            if (sheet.isActivityContext()) sheet.getContext().finish();
+        }
+
+        onAttached(This sheet) {
+            if (initiating) {
+                nextReference();
+                int length = editText.getText().length();
+                if (lastCursorPosition >= 0 && lastCursorPosition <= length) editText.setSelection(lastCursorPosition);
+                else editText.setSelection(length);
+                initiating = false;
+                Runnable r = new Runnable() {
+                    run() {
+                        editText.requestFocus();
+                    }
+                };
+                taskerKit.postDelayed(r, 200);
+            }
+        }
+
+        return this;
+    }
+
+    This config = config();
+    This sheetMenu = SheetMenu(config, this);
+
+    void show() {
+        if (focusMode) {
+			focusManager.getFocus();
+		    originalText = focusManager.focusText;
+			lastCursorPosition = focusManager.lastCursorPosition;
+        }
+ 		initiating = true;
+        sheetMenu.show();
+    }
+
+    void toggle() {
+        if (!sheetMenu.isShowing()) {
+            show();
+        } else {
+            remove();
+        }
+    }
+
+	return this;
+}

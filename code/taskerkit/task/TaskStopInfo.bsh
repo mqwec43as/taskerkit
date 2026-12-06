@@ -1,0 +1,76 @@
+importCommands("taskerkit.variable");
+importCommands("taskerkit.utils");
+
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.ActionForHelper;
+import android.os.Bundle;
+
+TaskStopInfo(JavaCodeSceneV2Helper target) {
+	This taskerKit = getTaskerKit();
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	TaskForHelper task = target.task;
+	final int RETURN_ACTION = 126;
+	final int STOP_ACTION = 137;
+	final String ERR = "%err";
+	final String ERRMSG = "%errmsg";
+	Bundle vars = target.taskVariables;
+
+	int index() {
+		int index = task.currentActionIndex - 1;
+		if (index < 0) index = 0;
+		return index;
+	}
+
+	ActionForHelper action() {
+		return task.getActions().get(index());
+	}
+
+	boolean stoppedByAction() {
+		ActionForHelper action = action();
+		return action.code == RETURN_ACTION || action.code == STOP_ACTION;
+	}
+
+	boolean lastAction() {
+		return task.nextAction == null;
+	}
+
+	boolean hasError() {
+		return vars.containsKey(ERR) || vars.containsKey(ERRMSG);
+	}
+
+	boolean stoppedByError() {
+		return hasError() && (lastAction() || !lastAction() && !stoppedByAction());
+	}
+
+	boolean finishProperly() {
+		return (stoppedByAction() || lastAction()) && !hasError();
+	}
+
+	boolean stoppedByOther() {
+		return !finishProperly() && !stoppedByError();
+	}
+
+	This getErrorVariable() {
+		String name;
+		if (vars.containsKey(ERRMSG)) {
+			name = ERRMSG;
+		} else if (vars.containsKey(ERR)) {
+			name = ERR;
+		}
+
+		String value = target.getVariable(name);
+
+		if (value != null) {
+			This var = TaskerVariable();
+			var.setName(name);
+			var.setValue(value);
+			var.addType(TaskerVariableInfo.TYPE_ERROR);
+			return var;
+		} else {
+			return null;
+		}
+	}
+
+	return this;
+}

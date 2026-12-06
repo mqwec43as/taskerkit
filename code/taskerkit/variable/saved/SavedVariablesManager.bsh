@@ -1,0 +1,277 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable.saved");
+importCommands("taskerkit.variable");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import android.os.Bundle;
+import org.json.JSONArray;
+
+This SavedVariablesManager() {
+
+    final String RECALL_JAVA_VARIABLE = "taskerkit_recall_list";
+    This taskerKit = getTaskerKit();
+    This LogInfo = taskerKit.KitInfo.LogInfo;
+    // This DatabaseBridge = taskerKit.DatabaseBridge;
+
+    List getSavedLogInfos(int taskId) {
+        String query = """
+WITH target_logs AS (
+    SELECT *
+    FROM save_log
+    WHERE task_id = %d
+      AND log_type = %d
+),
+log_flags AS (
+    SELECT
+        t.log_id,
+        MAX(CASE
+            WHEN v.name IN ('err', 'errmsg') THEN 1
+            ELSE 0
+        END) AS has_error,
+        MAX(CASE
+            WHEN vm.name IS NOT NULL THEN 1
+            ELSE 0
+        END) AS has_monitor
+    FROM target_logs t
+    LEFT JOIN variables v
+        ON v.log_id = t.log_id
+    LEFT JOIN variable_monitor vm
+        ON vm.task_id = t.task_id
+       AND vm.name = v.name
+    GROUP BY t.log_id
+)
+SELECT
+    t.*,
+    COALESCE(f.has_error, 0) AS has_error,
+    COALESCE(f.has_monitor, 0) AS has_monitor
+FROM target_logs t
+LEFT JOIN log_flags f
+    ON f.log_id = t.log_id
+ORDER BY t.time DESC
+""".formatted(taskId, LogInfo.TYPE_DEFAULT);
+
+        if (taskId == -1) {
+            // Only get the latest of each task_id
+            query = """
+WITH latest_logs AS (
+    SELECT *, MAX(time)
+    FROM save_log
+    WHERE log_type = %d
+    GROUP BY task_id
+),
+log_flags AS (
+    SELECT
+        t.log_id,
+        MAX(CASE
+            WHEN v.name IN ('err', 'errmsg') THEN 1
+            ELSE 0
+        END) AS has_error,
+        MAX(CASE
+            WHEN vm.name IS NOT NULL THEN 1
+            ELSE 0
+        END) AS has_monitor
+    FROM latest_logs t
+    LEFT JOIN variables v
+        ON v.log_id = t.log_id
+    LEFT JOIN variable_monitor vm
+        ON vm.task_id = t.task_id
+       AND vm.name = v.name
+    GROUP BY t.log_id
+)
+SELECT
+    t.*,
+    COALESCE(f.has_error, 0) AS has_error,
+    COALESCE(f.has_monitor, 0) AS has_monitor
+FROM latest_logs t
+LEFT JOIN log_flags f
+    ON f.log_id = t.log_id
+ORDER BY t.time DESC
+""".formatted(LogInfo.TYPE_DEFAULT);
+        }
+        
+        List savedVarsInfos = new ArrayList();
+
+        onNext(Map map) {
+            This savedVarsInfo = getSavedVariablesInfo(map);
+            savedVarsInfos.add(savedVarsInfo);
+        }
+        taskerKit.KitDatabase.read(query, this);
+        return savedVarsInfos;
+    }
+
+    int getSavedLogInfoSize(int taskId) {
+        String query = "SELECT COUNT(*) as size FROM save_log WHERE task_id = " + taskId + " AND log_type = " + LogInfo.TYPE_DEFAULT;
+        if (taskId == -1) {
+            query = "SELECT COUNT(*) as size FROM save_log WHERE log_type = " + LogInfo.TYPE_DEFAULT;
+        }
+        int count = 0;
+        onNext(Map map) {
+            count = (int) map.get("size");
+        }
+        taskerKit.KitDatabase.read(query, this);
+        return count;
+    }
+
+    This getSavedVariablesInfo(Map map) {
+        This savedVarsInfo = SavedVariablesInfo();
+        savedVarsInfo.setTaskName(map.get("task_name"));
+        savedVarsInfo.setLogId(map.get("log_id"));
+        savedVarsInfo.setTaskId((int) map.get("task_id"));
+        savedVarsInfo.setCallerType(map.get("caller_type"));
+        savedVarsInfo.setRecallList(map.get("recall_list"));
+        String callersStr = map.get("callers");
+        if (callersStr != null) {
+            JSONArray callers = new JSONArray(callersStr);
+            List callersList = new ArrayList();
+            for (int i = 0; i < callers.length(); i++) {
+                callersList.add(callers.get(i));
+            }
+            savedVarsInfo.setCallers(callersList);
+        }
+        savedVarsInfo.setTime(map.get("time"));
+        savedVarsInfo.setCount((int) map.get("count"));
+        savedVarsInfo.setActionIndex((int) map.get("action_index"));
+        boolean hasError = map.getOrDefault("has_error", 0) == 1;
+        savedVarsInfo.setHasError(hasError);
+        boolean hasMonitor = map.getOrDefault("has_monitor", 0) == 1;
+        savedVarsInfo.setHasMonitor(hasMonitor);
+        return savedVarsInfo;
+    }
+
+    This getLatestSavedLogInfo(int taskId, boolean excludeRecalled, int actionIndex) {
+        
+        String excludeText = "";
+        if (excludeRecalled) {
+            excludeText = " AND recall_list = '[]'";
+        }
+        String actionText = "";
+        if (actionIndex != -1) {
+            actionText = " AND action_index = " + actionIndex;
+        }
+
+        String query ="SELECT * FROM save_log WHERE task_id = " + taskId + actionText + excludeText + " AND log_type = " + LogInfo.TYPE_DEFAULT + " ORDER BY time DESC LIMIT 1";
+        This savedVarsInfo;
+        onNext(Map map) {
+            savedVarsInfo = getSavedVariablesInfo(map);
+        }
+        taskerKit.KitDatabase.read(query, this);
+        return savedVarsInfo;
+    }
+
+    This getLatestSavedLogInfo(int taskId) {
+        return getLatestSavedLogInfo(taskId, false, -1);
+    }
+
+
+    List getSavedVariables(String logId) {
+        String query = "SELECT * FROM variables WHERE log_id = '" + logId + "'";
+        List variables = new ArrayList();
+        onNext(Map map) {
+            This savedVariable = TaskerVariable();
+            savedVariable.setName(map.get("name"));
+            savedVariable.setValue(map.get("value"));
+            savedVariable.setType((int) map.get("type"));
+            variables.add(savedVariable);
+        }
+        taskerKit.KitDatabase.read(query, this);
+        return variables;
+    }
+
+    List setVariablesTo(String logId, JavaCodeSceneV2Helper target, int excludedFlag) {
+        String query = "SELECT name,value FROM variables WHERE log_id = '" + logId + "' ";
+
+        // * excludedFlag use to filter if type has the bit or not
+        if (excludedFlag != 0) {
+            query += " AND (type & " + excludedFlag + ") = 0 ";
+        }
+
+        query += " ORDER BY name";
+        
+        onNext(Map map) {
+            target.setVariable(map.get("name"), map.get("value"), true);
+        }
+        return taskerKit.KitDatabase.read(query, this);
+    }
+
+    List setVariablesTo(String logId, JavaCodeSceneV2Helper target) {
+        return setVariablesTo(logId, target, 0);
+    }
+
+    List setVariablesTo(This savedInfo, JavaCodeSceneV2Helper target, int excludedFlag) {
+        List recalled = target.getJavaVariable(RECALL_JAVA_VARIABLE);
+        if (recalled == null) {
+            recalled = new ArrayList();
+            target.setJavaVariable(RECALL_JAVA_VARIABLE, recalled);
+        }
+        recalled.add(savedInfo);
+        return setVariablesTo(savedInfo.logId, target, excludedFlag);
+    }
+
+    List setVariablesTo(This savedInfo, JavaCodeSceneV2Helper target) {
+        return setVariablesTo(savedInfo, target, 0);
+    }
+
+    boolean callTask(String lodId, String taskName, int priority) {
+        String query = "SELECT name, value FROM variables WHERE log_id = '" + lodId + "'";
+        Map vars = new HashMap();
+        onNext(Map map) {
+            vars.put(map.get("name"), map.get("value"));
+        }
+        taskerKit.KitDatabase.read(query, this);
+        return tasker.callTask(taskName, vars, priority);
+    }
+
+    getMode(int taskId) {
+        
+    }
+
+    deleteSavedVariables(int limitForEachTasks) {
+        if (limitForEachTasks < 1) {
+            throw new Exception("Limit must be greater than 0");
+        }
+        
+        String limitQuery = """WITH ranked_logs AS (
+            SELECT 
+                log_id,
+                task_id,
+                time,
+                ROW_NUMBER() OVER (
+                    PARTITION BY task_id 
+                    ORDER BY time DESC, log_id DESC
+                ) AS rn
+            FROM save_log
+            WHERE log_type = 0
+        )
+        SELECT log_id, task_id, time
+        FROM ranked_logs
+        WHERE rn <= %s
+        ORDER BY task_id, time DESC;""";
+        limitQuery = String.format(limitQuery, limitForEachTasks);
+
+        List logIds = new ArrayList();
+        listener() {
+            onNext(Map map) {
+                logIds.add(map.get("log_id"));
+            }
+            return this;
+        }
+        taskerKit.KitDatabase.read(limitQuery, listener());
+        String whereStatement = "WHERE log_id NOT IN ('" + String.join("','", logIds) + "')";
+        String query = "DELETE FROM variables " + whereStatement;
+        taskerKit.KitDatabase.write(query);
+        String saveLogQuery = "DELETE FROM save_log " + whereStatement;
+        taskerKit.KitDatabase.write(saveLogQuery);
+    }
+
+    deleteAllSavedVariables() {
+        String query = "DELETE FROM variables";
+        taskerKit.KitDatabase.write(query);
+        String saveLogQuery = "DELETE FROM save_log";
+        taskerKit.KitDatabase.write(saveLogQuery);
+    }
+
+    return this;
+}

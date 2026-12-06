@@ -1,0 +1,224 @@
+importCommands("taskerkit");
+import android.view.View;
+import bsh.This;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.Iterator;
+import java.util.concurrent.ConcurrentHashMap;
+import android.os.Looper;
+
+/*───────────────────────────────────────────────────────────────
+ViewControl()
+**Manages Window Views via Bitwise Operations**
+Handles visibility states (show, hide, remove) for multiple view containers.
+
+Returns:
+
+* Object → The BeanShell 'this' reference representing the constructor instance.
+───────────────────────────────────────────────────────────────*/
+ViewControl() {
+	int visibleViews = 0;
+	int removedViews = 0;
+	// Stores view bsh.This containing show(), hide(), remove() and isShowing, isRemoved, isHidden
+	Map viewMap = new ConcurrentHashMap();
+	// Get taskerKit to use stored flag constants
+	This taskerKit = getTaskerKit();
+    This KitInfo = KitInfo();
+	Object[][] showRules = new Object[][] {
+	
+		/* * view, int mustHideViews, mustRemoveViews
+		 * view = KitInfo.Layout.TYPE_* that must be shown
+		 * mustHideViews = KitInfo.Layout.TYPE_* that must be hidden before showing view
+		 * mustRemoveViews = KitInfo.Layout.TYPE_* that must be removed before showing view
+		 */
+
+		// Settings must be shown alone
+		{
+			KitInfo.Layout.TYPE_SETTINGS,
+			0,
+			KitInfo.Layout.TYPE_ALL_ASSIST
+		}
+
+	};
+
+	addView(This myViewThis) {
+		int windowType = myViewThis.WINDOW_TYPE;
+		viewMap.put(windowType, myViewThis);
+	}
+    
+	removeView(This myViewThis) {
+		int windowType = myViewThis.WINDOW_TYPE;
+		viewMap.remove(windowType);
+	}
+
+	getView(int windowType) {
+		return viewMap.get(windowType);
+	}
+
+    isHidden(int myView) {
+        This myViewThis = (This) viewMap.get(myView);
+        return myViewThis.isHidden();
+    }
+
+	isVisible(int myView) {
+        This myViewThis = (This) viewMap.get(myView);
+		return myViewThis.isShowing();
+	}
+
+	isAnyVisible(int targetViewsBit) {
+		Set viewSet = viewMap.keySet();
+		Iterator it = viewSet.iterator();
+		while (it.hasNext()) {
+			Integer currentKey = (Integer) it.next();
+			int myView = currentKey.intValue();
+			if ((targetViewsBit & myView) == myView) {
+				if (isVisible(myView)) return true;
+			}
+		}
+		return false;
+	}
+
+	isRemoved(int myView) {
+        This myViewThis = (This) viewMap.get(myView);
+        return myViewThis.isRemoved();
+	}
+
+	hide(int targetViewsBit) {
+		Set viewSet = viewMap.keySet();
+		Iterator it = viewSet.iterator();
+		while (it.hasNext()) {
+			Integer currentKey = (Integer) it.next();
+			int myView = currentKey.intValue();
+
+            // Skip if this view is not to be hidden
+			if ((targetViewsBit & myView) != myView) continue;
+			if (!isVisible(myView)) continue;
+
+			This myViewThis = (This) viewMap.get(currentKey);
+			boolean hasHide = myViewThis.namespace.getMethod("hide", new Class[] {}) != null;
+			boolean hasRemove = myViewThis.namespace.getMethod("remove", new Class[] {}) != null;
+			if (hasHide) {
+				try {
+					myViewThis.hide();
+				} catch (e) {
+					if (hasRemove) myViewThis.remove();
+				}
+			}
+			else if (hasRemove) myViewThis.remove();
+			visibleViews &= ~myView;
+		}
+	}
+
+	remove(int targetViewsBit) {
+		Set viewSet = viewMap.keySet();
+		Iterator it = viewSet.iterator();
+		while (it.hasNext()) {
+			Integer currentKey = (Integer) it.next();
+			int myView = currentKey.intValue();
+
+            // Skip if this view is not to be removed
+			if ((targetViewsBit & myView) != myView) continue;
+			if (isRemoved(myView)) continue;
+
+			This myViewThis = (This) viewMap.get(currentKey);
+			if (myViewThis != null) myViewThis.remove();
+			removedViews |= myView;
+			visibleViews &= ~myView;
+		}
+
+
+	}
+
+	show(int targetViewsBit) {
+		for (int i = 0; i < showRules.length; i++) {
+			int ruleView = showRules[i][0];
+
+			/* If the view matching this row configuration is requested inside targetViewsBit */
+			if ((targetViewsBit & ruleView) == ruleView) {
+				int mustHide = showRules[i][1];
+				int mustRemove = showRules[i][2];
+
+				if (mustHide != 0) {
+					hide(mustHide);
+				}
+				if (mustRemove != 0) {
+					remove(mustRemove);
+				}
+			}
+		}
+
+		/* Commit visual display transformations */
+		Set viewSet = viewMap.keySet();
+		Iterator it = viewSet.iterator();
+		while (it.hasNext()) {
+			Integer currentKey = (Integer) it.next();
+			int myView = currentKey.intValue();
+			if ((targetViewsBit & myView) != myView) continue;
+			if (isVisible(myView)) continue;
+
+			This myViewThis = (This) viewMap.get(currentKey);
+			myViewThis.show();
+			visibleViews |= myView;
+			removedViews &= ~myView;
+		}
+
+		This assistBar = getView(KitInfo.Layout.TYPE_ASSIST_BAR);
+		assistBar.toggle();
+
+	}
+
+	toggle(int targetViewsBit) {
+		if (isAnyVisible(targetViewsBit)) {
+			hide(targetViewsBit);
+		} else {
+			show(targetViewsBit);
+		}
+	}
+
+	/*
+	 * Toggle the visibility of a view directly
+	 */
+	toggleView(int myView) {
+		This myViewThis = (This) viewMap.get(myView);
+		boolean hasToggle;
+		if (myViewThis != null) {
+			hasToggle = myView.namespace.getMethod("toggle", new Class[] {}) != null;
+		}
+		if (!hasToggle) return;
+		if (isVisible(myView)) {
+			myViewThis.remove();
+			visibleViews &= ~myView;
+			removedViews |= myView;
+		} else {
+			myViewThis.show(myView);
+			visibleViews |= myView;
+			removedViews &= ~myView;
+		}
+	}
+
+	/*
+	 * Show a view directly
+	 */
+	showView(int myView) {
+		This myViewThis = (This) viewMap.get(myView);
+		if (myViewThis == null) return;
+		myViewThis.show();
+		visibleViews |= myView;
+		removedViews &= ~myView;
+	}
+
+	/*
+	 * removeView directly
+	 */
+	removeView(int myView) {
+		This myViewThis = (This) viewMap.get(myView);
+		if (myViewThis == null) return;
+		myViewThis.remove();
+		visibleViews &= ~myView;
+		removedViews |= myView;
+	}
+
+	return this;
+
+}

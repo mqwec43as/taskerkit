@@ -1,0 +1,148 @@
+importCommands("taskerkit.accessibility.main");
+importCommands("taskerkit.accessibility.actions");
+importCommands("taskerkit.accessibility.global");
+importCommands("taskerkit.accessibility.config");
+importCommands("taskerkit.accessibility.interact");
+importCommands("taskerkit.utils");
+import android.view.accessibility.AccessibilityNodeInfo;
+
+FocusManager() {
+    final This TOP = this;
+    AccessibilityNodeInfo focusedNode;
+    int lastCursorPosition = -1;
+    String focusText = "";
+    This listener;
+
+    boolean hasFocus() {
+		return focusedNode != null;
+	}
+	
+	AccessibilityNodeInfo getFocus() {
+        if (!isAccessibiiltiyServiceEnabled()) return null;
+        focusedNode = null;
+		List nodes = findNodes("focus", null);
+        if (!nodes.isEmpty()) {
+		    focusedNode = toNode(nodes);
+            lastCursorPosition = focusedNode.textSelectionStart;
+            if (!focusedNode.isShowingHintText()) {
+                focusText = getText(focusedNode);
+            } else {
+                focusText = "";
+            }
+        } else {
+            lastCursorPosition = -1;
+            focusText = "";
+        }
+		return focusedNode;
+	}
+
+    setListener(This listener) {
+        
+        hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            if (listener != null) {
+                return listener.namespace.getMethod(methodName, classes) != null;
+            }
+            return false;
+        }
+        
+        if (!hasMethod("onFocusNotFound", new Class[] {This.class})) {
+            throw new Exception("Listener must implement onFocusNotFound(This focusedManager)");
+        }
+
+        if (!hasMethod("onFocusFound", new Class[] {This.class, AccessibilityNodeInfo.class})) {
+            throw new Exception("Listener must implement onFocusFound(This focusedManager, AccessibilityNodeInfo node)");
+        }
+
+        if (!hasMethod("onSetText", new Class[] {This.class, AccessibilityNodeInfo.class, String.class})) {
+            throw new Exception("Listener must implement onSetText(This focusedManager, AccessibilityNodeInfo node, String text)");
+        }
+
+        if (!hasMethod("onSetTextFailed", new Class[] {This.class, String.class})) {
+            throw new Exception("Listener must implement onSetTextFailed(This focusedManager, String text)");
+        }
+
+        super.listener = listener;
+
+        return super;
+    }
+
+    /*
+     * Set text with accessibility
+     ! wait(long) uses completable which blocks the main thread */
+	void setTextToField(String text, boolean replaceAll) {
+        if (!isAccessibiiltiyServiceEnabled()) return;
+
+		if (focusedNode != null) {
+            boolean focusedExists;
+            int maxTries = 10;
+
+            for (int i = 0; i < maxTries; i++) {
+                focusedExists = focusedNode.refresh();
+                if (focusedExists) break;
+                wait(100);
+            }
+
+            if (!focusedExists) {
+                log("Focused node not found", TOP);
+                if (listener != null) {
+                    listener.onFocusNotFound(TOP);
+                }
+                return;
+            } else {
+                if (listener != null) {
+                    listener.onFocusFound(TOP, focusedNode);
+                }
+            }
+
+            AccessibilityNodeInfo node;
+            int cursorPosition = focusedNode.textSelectionStart;
+            String newText;
+            if (replaceAll) {
+                node = setText(focusedNode, text);
+            } else {
+                String focusText = getText(focusedNode);
+                if (focusText != null && !focusText.isEmpty()) {
+                    String firstPart = "";
+                    String endPart = "";
+                    if (cursorPosition > 0) {
+                        firstPart = focusText.substring(0, cursorPosition);
+                        endPart = focusText.substring(cursorPosition);
+                    }
+                    newText = firstPart + text + endPart;
+                } else {
+                    newText = text;
+                }
+                node = setText(focusedNode, newText);
+            }
+
+            if (node == null) {
+                log("Failed to set text", TOP);
+                if (listener != null) {
+                    listener.onSetTextFailed(TOP, newText);
+                }
+                return;
+            } else {
+                if (listener != null) {
+                    listener.onSetText(TOP, node, newText);
+                }
+            }
+
+            if (cursorPosition != -1) {
+                int newPosition = cursorPosition + text.length();
+                setSelection(focusedNode, newPosition, newPosition);
+            }
+            getFocus();
+		}
+	}
+
+    void setSelection(int position) {
+        if (!isAccessibiiltiyServiceEnabled()) return;
+        if (focusedNode != null) {
+            setSelection(focusedNode, position, position);
+            getFocus();
+        }
+    }
+
+    return this;
+}

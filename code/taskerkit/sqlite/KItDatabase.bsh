@@ -1,0 +1,45 @@
+importCommands("taskerkit.utils");
+importCommands("actions.data");
+
+import android.database.sqlite.SQLiteOpenHelper;
+import android.database.sqlite.SQLiteDatabase;
+import android.content.Context;
+import android.database.Cursor;
+
+This KitDatabase() {
+    This taskerKit = getTaskerKit();
+	This DatabaseInfo = DatabaseInfo();
+    This DatabaseManager = DatabaseManager(taskerKit.namespace.name, 1);
+    
+	This TaskerKitOpenHelper() {
+		onCreate(SQLiteDatabase db) {
+			for (String tableName: DatabaseInfo.TABLE_NAMES) {
+				This table = DatabaseInfo.getTable(tableName);
+				db.execSQL(table.getCreateStatement());
+			}
+			log("DatabaseManager: Database created.", TOP);
+		}
+
+		onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+			log("DatabaseManager: Upgrading schema from " + oldVersion + " to " + newVersion, TOP);
+		}
+
+		onDowngrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+			log("DatabaseManager: Downgrading schema from " + oldVersion + " to " + newVersion, TOP);
+		}
+
+		onOpen(SQLiteDatabase db) {
+			log("DatabaseManager: Database connection active.", TOP);
+		}
+
+		onConfigure(SQLiteDatabase db) {
+			db.enableWriteAheadLogging();
+		}
+		return this;
+	}
+
+    DatabaseManager.setSQLiteOpenHelper(TaskerKitOpenHelper());
+	DatabaseManager.bind();
+
+    return this;
+}

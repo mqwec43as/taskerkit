@@ -1,0 +1,71 @@
+
+import bsh.This;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import org.json.JSONObject;
+import org.json.JSONArray;
+
+JavaVariableInfo() {
+
+    final int TYPE_LOCAL = 1 << 0;
+    final int TYPE_GLOBAL = 1 << 1;
+
+    String[] BUILTIN_VARIABLES = { 
+        "tasker",
+        "context"
+    };
+    
+
+    final String BUILTIN_VARIABLES_REGEX_STR = "(" + String.join("|", BUILTIN_VARIABLES) + ")";
+    final Pattern BUILTIN_VARIABLE_REGEX = Pattern.compile(BUILTIN_VARIABLES_REGEX_STR);
+
+
+    /*
+     * Global variable in Tasker at least have capital letter
+     */
+    boolean isGlobal(String variableName) {
+        variableName = getNormalizeName(variableName);
+        return variableName.matches("[A-Z].*");
+    }
+
+    boolean isLocal(String variableName) {
+        variableName = getNormalizeName(variableName);
+        return !isGlobal(variableName);
+    }
+
+    hasFlag(int source, int flag) {
+        return (source & flag) != 0;
+    }
+
+    List getTypeAsList(int type) {
+        List types = new ArrayList();
+
+        if (hasFlag(type, TYPE_LOCAL)) {
+            types.add("local");
+        }
+
+        if (hasFlag(type, TYPE_GLOBAL)) {
+            types.add("global");
+        }
+
+        return types;
+    }
+
+    String[] getTypeAsString(int type) {
+        return getTypeAsList(type).toArray(new String[0]);
+    }
+
+    getValueAsString(Object value) {
+        if (value instanceof String) {
+            return value;
+        } else if (value instanceof JSONObject) {
+            return value.toString(2);
+        } else if (value instanceof JSONArray) {
+            return value.toString(2);
+        } else {
+            return value.toString();
+        }
+    }
+
+    return this;
+}

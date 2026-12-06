@@ -1,0 +1,158 @@
+importCommands("taskerkit.utils");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit.task");
+
+import bsh.This;
+
+This MonitorListDialog(This taskInfo) {
+    final This DIALOG = this;
+    This taskerKit = getTaskerKit();
+    This listener;
+    This TaskVariableMonitor = taskerKit.TaskVariableMonitor;
+    taskerKit.addView(this);
+
+	getMonitors() {
+        List monitors = new ArrayList();
+        Map taskNames = new HashMap();
+        if (taskInfo != null) {
+            monitors.addAll(TaskVariableMonitor.getMonitoredList(taskInfo.id));
+            monitors.addAll(TaskVariableMonitor.getTriggerList(taskInfo.id));
+        } else {
+            listener() {
+                onNext(Map map) {
+                    taskNames.put((int) map.get("task_id"), map.get("task_name"));
+                }
+                return this;
+            }
+            taskerKit.KitDatabase.read("""SELECT task_id, task_name FROM save_log GROUP BY task_id""", listener());
+            monitors.addAll(TaskVariableMonitor.getAllMonitors());
+            monitors.addAll(TaskVariableMonitor.getAllTriggers());
+        }
+        List list = new ArrayList();
+        for (This monitored: monitors) {
+            item() {
+                boolean regex = monitored.mode == TaskVariableMonitor.REGEX_MODE;
+                String title = "%" + monitored.name;
+                String headerText = monitored.mode == TaskVariableMonitor.REGEX_MODE ? "  Regex" + "\n" : "";
+                String subtitle = headerText + "" + monitored.valuePattern;
+                List tagList = new ArrayList();
+                if (monitored.isTrigger()) {
+                    tagList.add("#trigger");
+                } else {
+                    tagList.add("#value");
+                }
+
+                if (regex) {
+                    tagList.add("#regex");
+                } else {
+                    tagList.add("#contains");
+                }
+                boolean useHtmlTitle;
+                if (!taskNames.isEmpty()) {
+                    String name = taskNames.get(monitored.taskId);
+                    if (name != null) {
+                        tagList.add(name);
+                        monitored.taskName = name;
+                    }
+
+                    This taskInfo = TaskInfo(name, monitored.taskId);
+                    title = title + "<br><small>&nbsp;&nbsp;@" + taskInfo.getTaskName();
+                    useHtmlTitle = true;
+                }
+                String[] tags = tagList.toArray(new String[0]);
+                This monitored = monitored;
+                return this;
+            }
+            list.add(item());
+        }
+		return list;
+	}
+
+    void setListener(This listener) {
+        super.listener = listener;
+    }
+
+    void showMonitorEditor(This monitored) {
+        onMonitorSave(This newMonitored) {
+            DIALOG.setItemList(getMonitors());
+        }
+
+        This editor = TaskVariableMonitorEditor();
+        editor.setInitialMonitored(monitored);
+        editor.setMonitorEditorListener(this);
+        editor.load();
+        editor.show();
+    }
+
+    dialogConfig() {
+        String title;
+        boolean useHtml;
+        if (taskInfo != null) {
+            title = "Monitor List for " + taskInfo.getTaskName();
+        } else {
+            useHtml = true;
+            title = "All monitors";
+        }
+        String text = "Tap to edit, long click to delete";
+        List itemList = getMonitors();
+        boolean useTags = true;
+        boolean removeManually = true;
+        boolean sort = true;
+        float dimAmount = 0.5f;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+        int maxSubtitleLength = 300;
+        boolean bottomFilter = true;
+        String itemName = "monitors";
+        boolean showDetails = true;
+        boolean showFilter = itemList.size() > 5;
+
+        onSuccess(This listDialog, This item) {
+            if (listener != null) {
+                listener.onMonitorSelected(listDialog, item.monitored, item.isLongClick());
+                return;
+            } 
+            if (item.isLongClick()) {
+                item.monitored.delete();
+                listDialog.removeItem(item);
+            } else {
+                showMonitorEditor(item.monitored);
+            }
+        }
+
+        onCancel(This listDialog) {
+            listDialog.remove();
+        }
+
+        onDestroyed(This listDialog) {
+			taskerKit.removeView(DIALOG);
+		}
+
+        onError(This dialog, Object error) {
+            log(error.getMessage(), "ERROR", DIALOG);
+        }
+
+        return this;
+    }
+
+    This listDialog;
+
+    void show() {
+        This config = dialogConfig();
+        listDialog = ListDialog(config, super);
+        listDialog.show();
+    }
+
+    void toggle() {
+        if (listDialog != null && !listDialog.isShowing()) {
+            remove();
+        } else {
+            show();
+        }
+    }
+    return this;
+}
+
+This MonitorListDialog() {
+    return MonitorListDialog(null);
+}

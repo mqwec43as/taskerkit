@@ -1,0 +1,10 @@
+
+importCommands("taskerkit.utils");
+
+boolean isAccessibiiltiyServiceEnabled() {
+    if (tasker.getAccessibilityService() == null) {
+        showToast("Please enable accessibility service");
+        return false;
+    }
+    return true;
+}

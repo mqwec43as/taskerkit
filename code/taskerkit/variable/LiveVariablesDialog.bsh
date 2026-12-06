@@ -1,0 +1,72 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable.saved");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit.assist");
+
+import bsh.This;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import android.os.Bundle;
+
+/*
+ ! Will be changed later to support flagging #new, #updated variables
+ ! Also will show updated value as well, and reorderd variables
+ */
+LiveVariablesDialog() {
+	final This DIALOG = this;
+	This taskerKit = getTaskerKit();
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	
+    if (taskerKit.currentAction == null) {
+        throw new Exception("No current action. Please run a task manually first by play or step button.");
+    }
+
+    This currentAction;
+    JavaCodeSceneV2Helper target;
+    int actionIndex;
+	This taskVariablesInfo;
+	This varDialog;
+	This listener;
+
+	void setListener(This listener) {
+		super.listener = listener;
+	}
+
+	void load() {
+		currentAction = taskerKit.currentAction;
+		target = currentAction.target;
+		actionIndex = target.task.currentActionIndex;
+		taskVariablesInfo = TaskerVariableInfo.getTaskVariables(target);
+		taskVariablesInfo.load();
+		varDialog = VariablesDialog(taskVariablesInfo);
+		varDialog.setHandleJson(true);
+		varDialog.setFocusMode(true);
+		if (listener != null) {
+			varDialog.setListener(listener);
+		}
+	}
+
+	boolean isActionIndexChanged() {
+        return actionIndex != target.task.currentActionIndex;
+    }
+
+    void updateActionIndex() {
+        super.actionIndex = target.task.currentActionIndex;
+    }
+
+	void show() {
+		varDialog.show();
+	}
+
+	void toggle() {
+		varDialog.toggle();
+	}
+
+	void remove() {
+		varDialog.remove();
+	}
+
+	return this;
+}

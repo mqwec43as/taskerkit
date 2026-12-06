@@ -1,0 +1,195 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable.eval");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.UUID;
+
+EvaluateAction() {
+    final This TOP = this;
+    final This taskerKit = getTaskerKit();
+    final This VariableEvaluator = taskerKit.VariableEvaluator;
+    final This KitDatabase = taskerKit.KitDatabase;
+	final String id = UUID.randomUUID().toString();
+	
+    boolean isRecalled;
+	Pattern variablePattern;
+    String logId;
+    String entry;
+    String variableRegex;
+    This evaluatorCallback;
+    boolean hasGetVariables;
+    List likes = new ArrayList();
+
+    boolean isValidCallback(This evaluatorCallback) {
+        boolean hasOnEvaluated = evaluatorCallback.namespace.getMethod("onEvaluated", new Class[] { This.class }) != null;
+        return hasOnEvaluated;
+    }
+
+    boolean hasGetVariables(This evaluatorCallback) {
+        boolean hasGetVariables = evaluatorCallback.namespace.getMethod("getVariables", new Class[] {}) != null;
+        return hasGetVariables;
+    }
+
+    void checkEntry() {
+        if (entry == null) {
+            throw new Exception("Entry is null");
+        }
+        
+        if (entry.isEmpty()) {
+            throw new Exception("Entry is empty");
+        }
+    }
+
+    void setEntryText(String text) {
+        super.entry = text;
+        checkEntry();
+        super.likes = VariableEvaluator.getLikePattern(entry);
+    }
+
+    void setEvaluatorCallback(This evaluatorCallback) {
+        if (!isValidCallback(evaluatorCallback)) {
+            throw new Exception("Invalid evaluator callback. Missing onEvaluated(This) method");
+        }
+
+        if (entry == null) {
+            throw new Exception("Entry is null");
+        }
+
+        if (entry.isEmpty()) {
+            throw new Exception("Entry is empty");
+        }
+
+        super.hasGetVariables = hasGetVariables(evaluatorCallback);
+        super.evaluatorCallback = evaluatorCallback;
+    }
+
+    void setLogId(String logId) {
+        super.logId = logId;
+    }
+
+    /*
+     * Filter for specific variable
+     */
+    void setVariableRegex(String regex) {
+        super.variableRegex = regex;
+        if (variableRegex != null) {
+            super.variablePattern = Pattern.compile(variableRegex);
+        }
+    }
+
+    boolean isMatch(String text) {
+		Matcher matcher = variablePattern.matcher(text);
+		boolean isMatch = matcher.matches();
+		return isMatch;
+	}
+
+    /*
+     * Helper vor recallVariables
+     */
+	void recallWithGetVariables(JavaCodeSceneV2Helper target) {
+		Pattern variablePattern = VariableEvaluator.getRegexPattern(super.entry);
+		List taskVariables = evaluatorCallback.getVariables();
+		for (This var: taskVariables) {
+			Matcher matcher = variablePattern.matcher(var.name);
+			if (matcher.find()) {
+				target.setVariable(var.name, var.value, true);
+			}
+		}
+	}
+
+    /*
+     * Helper vor recallVariables
+     * Feed variables from database
+     */
+	void recallWithLogId(JavaCodeSceneV2Helper target) {
+		callback() {
+			onNext(Map item) {
+				String name = item.get("name");
+				if (variablePattern == null) {
+					target.setVariable(name, item.get("value"), true);
+				} else if (isMatch(name)) {
+					target.setVariable(name, item.get("value"), true);
+				}
+			}
+			return this;
+		}
+		String targetLogId = TOP.logId;
+		if (likes.isEmpty()) {
+			targetLogId = "0";
+		}
+		String query = "SELECT name, value FROM variables WHERE log_id = '" + targetLogId + "'";
+		if (!likes.isEmpty()) {
+			query += " AND (" + String.join(" OR ", likes) + ")";
+		}
+		KitDatabase.read(query, callback());
+	}
+
+	void recallVariables(JavaCodeSceneV2Helper target) {
+		try {
+			// * Clear variables first
+			target.getTaskVariables().clear();
+			super.isRecalled = true;
+			if (hasGetVariables) {
+                tasker.setJavaVariable("evalAction", TOP);
+				recallWithGetVariables(target);
+			} else {
+				recallWithLogId(target);
+			}
+		} catch (e) {
+			log(e.getMessage(), "ERROR", TOP);
+		}
+
+        /* 
+         * Pass the evaluate text as local variable 
+         ! Needed to evaluate variable dynamically
+         */
+		target.setVariable(VariableEvaluator.EVALUATE_VARIABLE, entry, true);
+
+        // ! Need to be passed so EVALUATOR_SLAVE_TASK can send back the result via EvaluateAction.success()
+        target.setJavaVariable(VariableEvaluator.EVALUATE_ACTION, TOP);
+	}
+
+
+    /*
+     * Must be called in the EVALUATOR_SLAVE_TASK
+     */
+	void success() {
+		JavaCodeSceneV2Helper result = this.caller.tasker;
+		This evalResult = VariableEvaluator.EvalResult(result);
+        VariableEvaluator.removeEvaluateAction(id);
+		evaluatorCallback.onEvaluated(evalResult);
+	}
+
+    /*
+     * Evaluate requires EVALUATOR_SLAVE_TASK and entry text
+     * Variables needs to be passed with log_id from the database 
+     * or getVariables() from TaskerVariableInfo.getTaskVariables(tasker)
+     */
+    void evaluate() {
+        if (evaluatorCallback == null) {
+            throw new Exception("Missing evaluator callback. Missing onEvaluated(This) method");
+        }
+        
+        // * Ensure that there is text to be tested
+        boolean missingLog = super.logId == null || super.logId.isEmpty();
+        if (!hasGetVariables && missingLog) {
+            throw new Exception("Missing log id set by setLogId(String) or callback missing getVariables() method");
+        }
+
+        checkEntry();
+
+        Map vars = new HashMap();
+        vars.put(VariableEvaluator.EVALUATE_ID_VARIABLE, super.id);
+        VariableEvaluator.addEvaluateAction(TOP);
+        boolean result = tasker.callTask(VariableEvaluator.EVALUATOR_SLAVE_TASK, vars, 10);
+        if (!result) {
+            VariableEvaluator.removeEvaluateAction(super.id);
+            throw new Exception("Missing task: " + VariableEvaluator.EVALUATOR_SLAVE_TASK);
+        }
+    }
+	
+	return this;
+}

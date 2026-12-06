@@ -1,0 +1,106 @@
+importCommands("taskerkit.variable");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import java.util.Collections;
+
+TaskCallerInfo(This taskVariablesInfo) {
+
+    if (!taskVariablesInfo.namespace.name.equals("TaskVariablesInfo")) {
+        throw new JavaCodeException("Please pass TaskVariablesInfo, this is " + taskVariablesInfo.namespace.name);
+    }
+
+    final String IDENTIFIER_TEXT_TASK = "task";
+    final String IDENTIFIER_TEXT_PROFILE = "profile";
+    final String IDENTIFIER_TEXT_FLASH = "flash";
+    final String IDENTIFIER_TEXT_LAUNCH = "launch";
+    final String IDENTIFIER_TEXT_MANUAL = "ui";
+    final String IDENTIFIER_TEXT_NOTIFICATION = "notify";
+    This TaskerVariableInfo = TaskerVariableInfo == void ? TaskerVariableInfo() : TaskerVariableInfo;
+    
+    final List callers = new ArrayList();
+
+    /*
+     * Tasker caller is separated with the first =
+     * caller_type=caller_value
+     */
+    Caller() {
+        String name;
+        String type;
+        String profileType;
+        int index;
+        
+        setName(String name) {
+            super.name = name;
+        }
+
+        setType(String type) {
+            super.type = type;
+        }
+
+        setProfileType(String profileType) {
+            super.profileType = profileType;
+        }
+
+        setIndex(int index) {
+            super.index = index;
+        }
+
+        setFormat(String format) {
+            int dividerIndex = format.indexOf("=");
+            String identifier;
+            String name;
+            if (dividerIndex != -1) {
+                identifier = format.substring(0, dividerIndex);
+                name = format.substring(dividerIndex + 1);
+                switch(identifier) {
+                    case IDENTIFIER_TEXT_PROFILE:
+                        dividerIndex = name.indexOf(":");
+                        String profileType = name.substring(0, dividerIndex);
+                        name = name.substring(dividerIndex + 1);
+                        setProfileType(profileType);
+                        break;
+                }
+            } else {
+                identifier = format;
+            }
+            setName(name);
+            setType(identifier);
+        }
+
+        return this;
+    }
+
+    getCallers() {
+        if (callers.isEmpty()) {
+            List callerVars = taskVariablesInfo.getVariables("caller\\d+", TaskerVariableInfo.TYPE_BUILTIN, false);
+            for (This callerVar: callerVars) {
+                This caller = Caller();
+                // * index is caller number after "caller" in name,
+                // * e.g callerVar.name is %caller1 the index is 0 since Tasker starts from 1
+                int index = Integer.parseInt(callerVar.name.substring(6)) - 1;
+                caller.setIndex(index);
+                caller.setFormat(callerVar.value);
+                callers.add(caller);
+            }
+            Collections.sort(callers, new java.util.Comparator() {
+                public int compare(Object left, Object right) {
+                    int leftIndex = ((This) left).index;
+                    int rightIndex = ((This) right).index;
+                    if (leftIndex < rightIndex) {
+                        return -1;
+                    }
+                    if (leftIndex > rightIndex) {
+                        return 1;
+                    }
+                    return 0;
+                }
+            });
+        }
+        
+        return callers;
+    }
+
+    return this;
+}

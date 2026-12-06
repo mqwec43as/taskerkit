@@ -1,0 +1,418 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.task");
+
+import android.view.View;
+import com.google.android.material.appbar.MaterialToolbar;
+import android.widget.CompoundButton;
+import android.content.Context;
+import bsh.This;
+import android.view.HapticFeedbackConstants;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+	
+
+/* ───────────────────────────────────────────────────────────────
+ * Simulate Task
+ ───────────────────────────────────────────────────────────────*/
+TaskSimulatorMenu() {
+
+	final This TOP = this;
+	This taskerKit = getTaskerKit();
+	This TaskResultManager = taskerKit.TaskResultManager;
+	taskerKit.addView(this);
+
+	final int TASK_DIALOG_ID = 1001;
+	final int SOURCE_DIALOG_ID = 1002;
+	final int MODE_DIALOG_ID = 1003;
+	final int DELAY_INPUT_ID = 1004;
+	final int CLOSE_BUTTON_ID = 10001;
+	final int REFRESH_BUTTON_ID = 10002;
+	final int RUN_BUTTON_ID = 10003;
+	final int DEFAULT_MODE = 0;
+	final int CLOSE_MODE = 1;
+
+	This tm;
+	float maxWidth = 0.5f;
+
+	String selectedLogId;
+	This taskDialog;
+	This globalSourceDialog;
+	This modeDialog;
+	This taskSavedDialog;
+
+	This taskInput;
+	This sourceInput;
+	This simulateModeInput;
+	This delayInput;
+	long simulationDelay;
+
+	This sourceLogInfo;
+	This simulatedTask;
+	int mode = DEFAULT_MODE;
+	
+	List viewList = new ArrayList();
+
+	void setLogId(String logId) {
+		super.selectedLogId = logId;
+		jsonReader = null;
+	}
+
+	void removeLogId() {
+		super.selectedLogId = null;
+	}
+
+	void openTaskDialog() {
+		if (taskInput != null) {
+			taskInput.openPresetDialog();
+		}
+	}
+
+	void openSourceDialog() {
+		if (sourceInput != null) {
+			sourceInput.openPresetDialog();
+		}
+	}
+
+	void openModeDialog() {
+		if (modeDialog != null) {
+			simulateModeInput.openPresetDialog();
+		}
+	}
+
+	This globalSourceListener() {
+		onSavedVariablesSelected(This dialog, This savedVarsInfo, boolean longClick) {
+			TOP.sourceLogInfo = savedVarsInfo;
+			if (sourceInput != null) {
+				sourceInput.setText(savedVarsInfo.getSavedName());
+			}
+			dialog.remove();
+		}
+
+		onCancel(This dialog) {
+			dialog.remove();
+		}
+
+		return this;
+	}
+
+	This taskListener() {
+		onTaskSelected(This dialog, This task, boolean longClick) {
+			TOP.simulatedTask = task;
+			if (taskInput != null) {
+				String taskName = task.taskName;
+				taskInput.setText(taskName);
+			}
+			dialog.remove();
+		}
+
+		onCancel(This dialog) {
+			dialog.remove();
+		}
+
+		return this;
+	}
+
+	void setMode(int mode) {
+		super.mode = mode;
+		if (simulateModeInput != null) {
+			switch (mode) {
+				case DEFAULT_MODE:
+					simulateModeInput.setText("Default");
+					break;
+				case CLOSE_MODE:
+					simulateModeInput.setText("Close");
+					break;
+			}
+		}
+	}
+
+	This modeListener() {
+		onSuccess(This dialog, This item) {
+			setMode(item.mode);
+			dialog.remove();
+		}
+		return this;
+	}
+
+	This ModeDialog() {
+		This modeListener = modeListener();
+		final This MODE_DIALOG = this; 
+		taskerKit.addView(MODE_DIALOG);
+		dialogConfig() {
+			String title = "Mode";
+			List itemList = new ArrayList();
+			boolean sort = true;
+			float dimAmount = 0.5f;
+        	boolean useDarkTheme = taskerKit.useDarkTheme;
+			Mode(String title, String subtitle, int mode) {
+				return this;
+			}
+			itemList.add(Mode("Default", "Directly simulate task", DEFAULT_MODE));
+			itemList.add(Mode("Close", "Close this menu and simulate task", CLOSE_MODE));
+			onSuccess(This dialog, This item) {
+				modeListener.onSuccess(dialog, item);
+			}
+			onCancel(This dialog) {
+				dialog.remove();
+			}
+
+			onDestroyed(This dialog) {
+				taskerKit.removeView(MODE_DIALOG);
+			}
+
+			onError(This dialog, Object error) {
+				log(error.getMessage(), "ERROR", MODE_DIALOG);
+			}
+			
+			return this;
+		}
+		This config = dialogConfig();
+		This dialog = ListDialog(config, this);
+		return this;
+	}
+
+	boolean isGlobalSourceChanged() {
+		if (globalSourceDialog != null) {
+			if (globalSourceDialog.hasChanged()) {
+				return true;
+			}
+		} else {
+			return true;
+		}
+	}
+
+	void updateGlobalSourceDialog() {
+		globalSourceDialog = TaskSavedVariablesDialog(-1);
+		globalSourceDialog.setListener(globalSourceListener());
+		if (sourceInput != null) {
+			sourceInput.setPresetDialog(globalSourceDialog);
+		}
+	}
+
+	void refreshGlobalSource() {
+		if (isGlobalSourceChanged()) {
+			updateGlobalSourceDialog();
+		}
+	}
+
+	boolean isTasksChanged() {
+		if (taskDialog != null) {
+			return taskDialog.isTasksChanged();
+		} else {
+			return true;
+		}
+	}
+
+	void updateTaskDialog() {
+		taskDialog = TaskDialog();
+		taskDialog.setListener(taskListener());
+		if (taskInput != null) {
+			taskInput.setPresetDialog(taskDialog);
+		}
+	}
+
+	void refreshTasks() {
+		if (isTasksChanged()) {
+			updateTaskDialog();
+		}
+	}
+
+	void setupDialogs() {
+		updateTaskDialog();
+		updateGlobalSourceDialog();
+		modeDialog = ModeDialog();
+	}
+
+	void addInputFields() {
+		// id, hintText, startIcon, presetDialog
+		Object[][] formats = new Object[][] {
+			{
+				TASK_DIALOG_ID,
+				"Task to run",
+				"motion_play;weight:200",
+				taskDialog,
+				"taskInput",
+				String.class
+			},
+			{
+				SOURCE_DIALOG_ID,
+				"Source to run",
+				"local_library;fill:1;weight:100",
+				globalSourceDialog,
+				"sourceInput",
+				String.class
+			},
+			{
+				MODE_DIALOG_ID,
+				"Simulation mode",
+				"settings_slow_motion;weight:200",
+				modeDialog,
+				"simulateModeInput",
+				String.class
+			},
+			{
+				DELAY_INPUT_ID,
+				"Delay in milliseconds",
+				"timer;weight:200",
+				null,
+				"delayInput",
+				Integer.class
+			}
+		};
+
+		for (Object[] format: formats) {
+			This inputField = InputField(getContext());
+			int id = format[0];
+			inputField.editText.setId(id);
+			inputField.setHint(format[1]);
+			inputField.setStartMaterialIcon(format[2]);
+			inputField.setPresetDialog(format[3]);
+			inputField.setInputType(format[5]);
+			viewList.add(inputField.inputLayout);
+			TOP.namespace.setVariable(format[4], inputField, false);
+		}
+
+		delayInput.setPresetDialog(null);
+		delayInput.setEditable(true);
+	}
+
+	This taskResultListener(This savedInfo) {
+		boolean useBridge = true;
+		String logId;
+		if (savedInfo != null) {
+			logId = savedInfo.logId;
+		}
+
+		onSuccess(JavaCodeSceneV2Helper result) {
+			showToast("Task finished");
+		}
+
+		return this;
+	}
+
+	void resetSource() {
+		sourceLogInfo = null;
+		if (sourceInput != null) sourceInput.setText("None");
+	}
+
+	void simulateTask() {
+		if (simulatedTask == null) {
+			showToast("No target task selected");
+			return;
+		}
+
+		if (mode == CLOSE_MODE) {
+			remove();
+		}
+
+		String taskName = simulatedTask.taskName;
+		simulationDelay = delayInput == null ? simulationDelay : Long.parseLong(delayInput.getText());
+
+		if (sourceLogInfo != null) {
+			String sourceName = sourceLogInfo.getSavedName();
+			tasker.showToast("Simulating task with " + sourceName + " variables", taskName);
+		} else {
+			tasker.showToast("Simulating task without variables", taskName);
+		}
+		
+		Runnable simulation = new Runnable() {
+			run() {
+				try {
+					TaskResultManager.callTask(taskName, taskResultListener(sourceLogInfo));
+				} catch (e) {
+					showToast(e.getMessage());
+				}
+			}
+		};
+
+		if (simulationDelay == 0) {
+			taskerKit.execute(simulation);
+		} else {
+			taskerKit.schedule(simulation, simulationDelay);
+		}
+	}
+
+	void addButtons(This sheet, List viewList) {
+		Object[][] materialBtns = {
+			{
+				CLOSE_BUTTON_ID,
+				"Close",
+				new View.OnClickListener() {
+					onClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						remove();
+					}
+				}
+			},
+			{
+				REFRESH_BUTTON_ID,
+				"Refresh",
+				new View.OnClickListener() {
+					onClick(View view) {
+						refreshGlobalSource();
+						refreshTasks();
+						resetSource();
+						showToast("Refreshed");
+					}
+				}
+			},
+			{
+				RUN_BUTTON_ID,
+				"Run",
+				new View.OnClickListener() {
+					onClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						simulateTask();
+					}
+				}
+			}
+		};
+		sheet.addButtons(viewList, materialBtns);
+	}
+
+	This config() {
+		boolean isScrollable = true;
+		int spacing = 8;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+		List getViews(This sheet, Context context) {
+			TOP.tm = sheet.tm;
+			viewList.clear();
+			toolbar = new MaterialToolbar(getContext());
+			toolbar.setTitle("Simulate Task");
+			toolbar.setTitleCentered(true);
+			viewList.add(toolbar);
+
+			setupDialogs();
+			addInputFields();
+			addButtons(sheet, viewList);
+
+			setMode(TOP.mode);
+			delayInput.setText(String.valueOf(TOP.simulationDelay));
+			
+			if (sourceLogInfo != null) {
+				String format = sourceLogInfo.getSavedName();
+				sourceInput.setText(format);
+			} else {
+				resetSource();
+			}
+
+			if (simulatedTask != null) {
+				String taskName = simulatedTask.taskName;
+				taskInput.setText(taskName);
+			}
+
+			
+			return viewList;
+		}
+		return this;
+	}
+
+	This config = config();
+	This sheetMenu = SheetMenu(config, this);
+	return this;
+}

@@ -1,0 +1,68 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.accessibility.actions");
+importCommands("taskerkit.accessibility.main");
+importCommands("taskerkit.accessibility.global");
+importCommands("taskerkit.accessibility.config");
+
+import bsh.This;
+
+TaskEventFiller() {
+	This taskerKit = getTaskerKit();
+	final String EDIT_ID = "net.dinglisch.android.taskerm:id/edittext";
+	final String formatVar = "%info";
+	final String LEFT_ID = "net.dinglisch.android.taskerm:id/lhs";
+	final String RIGHT_ID = "net.dinglisch.android.taskerm:id/rhs";
+	final String REMOVE_ID = "net.dinglisch.android.taskerm:id/remove";
+
+	void setCommandFormat(String command) {
+		setText("id", EDIT_ID, taskerKit.namespace.name + "." + command + "=:=*");
+		setText("id", EDIT_ID, formatVar, 1);
+	}
+
+	void addCondition(List items) {
+		Object node;
+		List removes = findNodes("id", REMOVE_ID);
+		int count = removes.size();
+		Object lastNode;
+		for (int i = 0; i < items.size(); i++) {
+			Object item = items.get(i);
+			if (i > count - 1) {
+				if (node == null) {
+					node = click("id", "net.dinglisch.android.taskerm:id/condition_add");
+				} else {
+					click(node);
+				}
+			}
+			String key; 
+			String value = "*";
+			if (item instanceof bsh.This) {
+				key = item.key;
+				value = item.value;
+			} else if (item instanceof String) {
+				key = item;
+			}
+			setText("id", LEFT_ID, "%info[" + key + "]", i);
+			lastNode = setText("id", RIGHT_ID, value, i);
+		}
+
+		if (count > items.size()) {
+			for (int i = 0; i < removes.size(); i++) {
+				if (i + 1 > items.length) {
+					click(removes.get(i));
+				}
+			}
+		}
+		
+		if (lastNode != null) {
+			showOnScreen(lastNode);
+		}
+	}
+	
+	void setCommand(String command, List items) {
+		setCommandFormat(command);
+		addCondition(items);
+	}
+    
+	return this;
+}
+

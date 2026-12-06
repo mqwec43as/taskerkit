@@ -1,0 +1,155 @@
+importCommands("view.material");
+
+import android.view.View;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.chip.Chip;
+import android.widget.CompoundButton;
+import android.content.Context;
+import bsh.This;
+import android.graphics.PorterDuff;
+
+This MaterialChipGroup(Context context) {
+	
+    Context getContext() {
+        return context;
+    }
+
+    int dp(int value) {
+		return (int) TypedValue.applyDimension(
+			TypedValue.COMPLEX_UNIT_DIP,
+			value,
+			getContext().getResources().getDisplayMetrics()
+		);
+	}
+
+    final Map chips = new HashMap();
+    final This GROUP = this;
+    ChipGroup chipGroup = new ChipGroup(getContext());
+    int spacing = dp(-4);
+	chipGroup.setChipSpacingVertical(spacing);
+	chipGroup.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    This groupListener;
+    This tm = ThemeManager(context);
+    boolean blockLGroupListener;
+    
+    void setSpacing(int spacing) {
+        chipGroup.setChipSpacingVertical(dp(spacing));
+    }
+
+    Chip addChip(int id, String text, Drawable icon, boolean checkable) {
+		Chip chip = new Chip(getContext());
+        chip.setId(id);
+        if (text != null && !text.isEmpty()) {
+		    chip.setText(text);
+        }
+		chip.setCheckable(checkable);
+
+        if (icon != null) {
+            icon.setColorFilter(tm.color("colorPrimary"), PorterDuff.Mode.SRC_IN);
+			chip.setChipIcon(icon);
+        }
+
+		if (checkable) {
+			chip.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+				onCheckedChanged(CompoundButton chip, boolean isChecked) {
+					if (groupListener != null && !GROUP.blockLGroupListener) groupListener.onCheckedChanged(id, chip, isChecked);
+				}
+			});
+		} else {
+			chip.setOnClickListener(new View.OnClickListener() {
+				onClick(View view) {
+					view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+                    if (groupListener != null && !GROUP.blockLGroupListener) groupListener.onClick(id, chip);
+				}
+			});
+		}
+		chipGroup.addView(chip);
+        super.chips.put(id, chip);
+		return chip;
+	}
+
+    Chip addChip(int id, String text, String materialIcon, boolean checkable) {
+        return addChip(id, text, tm.icon(materialIcon), checkable);
+    }
+
+    This groupListener() {
+        onCheckedChanged(int chipId, Chip chip, boolean isChecked) {
+
+        }
+
+        onClick(int chipId, Chip chip) {
+
+        }
+        return this;
+    }
+
+    void setGroupListener(This groupListener) {
+        
+        boolean hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            return groupListener.namespace.getMethod(methodName, classes) != null;
+        }
+
+        if (!hasMethod("onCheckedChanged", new Class[] { int.class, Chip.class, boolean.class })) {
+            throw new Exception("Missing onCheckedChanged(int chipId, Chip chip, boolean isChecked)");
+
+        } 
+
+        if (!hasMethod("onClick", new Class[] { int.class, Chip.class })) {
+            throw new Exception("onClick(int chipId, Chip chip)");
+        }
+
+        super.groupListener = groupListener;
+    }
+
+	List addChips(Object[] formattedChips, This addListener) {
+        List chips = new ArrayList();
+		for (Object[] format: formattedChips) {
+			Chip chip = addChip(format[0], format[1], format[2], format[3]);
+            chips.add(chip);
+            if (addListener != null) addListener.onChipCreated(format[0], chip);
+		}
+		return chips;
+	}
+
+    List addChips(Object[] formattedChips) {
+        return addChips(formattedChips, null);
+    }
+    
+    List addChips(int[] ids, This addListener) {
+        List chips = new ArrayList();
+		for (int id: ids) {
+			Chip chip = addChip(id, null, null, false);
+            chips.add(chip);
+            if (addListener != null) addListener.onChipCreated(format[0], chip);
+		}
+		return chips;
+	}
+
+    List addChips(int[] ids) {
+        return addChips(ids, null);
+    }
+
+    Chip getChip(int id) {
+        return chips.get(id);
+    }
+
+    void blockLGroupListener(boolean isBlocking) {
+        super.blockLGroupListener = isBlocking;
+    }
+
+    boolean isGroupListenerBlocked() {
+        return super.blockLGroupListener;
+    }
+
+    void setChecked(int id, boolean checked) {
+        Chip chip = getChip(id);
+        if (chip != null) {
+            blockLGroupListener(true);
+            chip.setChecked(checked);
+            blockLGroupListener(false);
+        }
+    }
+
+    return this;
+}

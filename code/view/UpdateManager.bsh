@@ -1,0 +1,799 @@
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.DocumentsContract;
+import android.view.KeyEvent;
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import io.reactivex.subjects.SingleSubject;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/*
+ * Manages updating and downloading project resources from GitHub releases.
+ *
+ * @return bsh.This Scripted object containing update methods and configuration.
+ */
+This UpdateManager() {
+	long timeoutDuration = 15000;
+	int minimumTaskerVersion;
+	String versionHeaderMessage = "This version [%d] is not supported.";
+	String versionErrorMessage = "";
+	String directLink = "https://dl.dropboxusercontent.com/scl/fi/0fe0ec9rrdor0t3q8xk1f/Tasker.28.Direct.apk?rlkey=gn75fce80mwcmfhjtmwweeyp5&dl=1";
+	String storeLink = "https://dl.dropboxusercontent.com/scl/fi/gyxfw8kimxyb0b1d1yaqu/Tasker.35.apk?rlkey=yacgs4ykb5c3rxb1wgn46a6oa&dl=1";
+	String repoUrl;
+	String repo;
+	String owner;
+	List targetFiles = new ArrayList();
+	List urls = new ArrayList();
+	String directoryPath;
+	final String FILE_PATH = "https://github.com/%s/%s/releases/latest/download/%s";
+
+	/*
+	 * Sets the minimum required Tasker version and custom error message.
+	 *
+	 * @param int version Minimum Tasker version code.
+	 * @param String message Error message displayed if version is unsupported.
+	 */
+	void setMinimumVersion(int version, String message) {
+		super.minimumTaskerVersion = version;
+		super.versionErrorMessage = message;
+	}
+
+	/*
+	 * Parses a GitHub repository URL to extract and store the owner and repository name.
+	 *
+	 * @param String url The GitHub repository URL.
+	 */
+	void setRepoUrl(String url) {
+		if (url == null || url.isEmpty()) {
+			return;
+		}
+
+		super.repoUrl = url;
+		Uri uri = Uri.parse(url);
+		String host = uri.getHost();
+
+		if (host == null || (!host.equalsIgnoreCase("github.com") && !host.equalsIgnoreCase("www.github.com"))) {
+			return;
+		}
+
+		List segments = uri.getPathSegments();
+		if (segments != null && segments.size() >= 2) {
+			String parsedOwner = (String) segments.get(0);
+			String parsedRepo = (String) segments.get(1);
+			if (parsedRepo.endsWith(".git")) {
+				parsedRepo = parsedRepo.substring(0, parsedRepo.length() - 4);
+			}
+
+			super.owner = parsedOwner;
+			super.repo = parsedRepo;
+		}
+	}
+
+	/*
+	 * Adds a target release file name and constructs its latest release download URL.
+	 *
+	 * @param String fileName Name of the file in the GitHub release assets.
+	 */
+	void addRelativeFile(String fileName) {
+		if (owner == null || repo == null) {
+			throw new JavaCodeException("Owner and repo must be set before adding target files.");
+		}
+		String fileUrl = FILE_PATH.formatted(new String[] { owner, repo, fileName });
+		targetFiles.add(fileName);
+		urls.add(fileUrl);
+	}
+
+	/*
+	 * Retrieves the currently installed Tasker version code.
+	 *
+	 * @return int The versionCode of the Tasker package.
+	 */
+	int taskerVersion() {
+		PackageManager pm = context.getPackageManager();
+		PackageInfo pInfo = pm.getPackageInfo(context.getPackageName(), 0);
+		return pInfo.versionCode;
+	}
+
+	/*
+	 * Checks if the installed Tasker version meets the minimum required version.
+	 *
+	 * @return boolean True if supported, false otherwise.
+	 */
+	boolean meetTaskerVersion() {
+		return taskerVersion() >= minimumTaskerVersion;
+	}
+
+	/*
+	 * Opens a URL in the default system browser.
+	 *
+	 * @param String url The URL to open.
+	 */
+	public void browseUrl(String url) {
+		Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+		intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		context.startActivity(intent);
+	}
+
+	/*
+	 * Performs a synchronous HTTP GET request for JSON API endpoints.
+	 *
+	 * @param String urlString The target URL.
+	 * @return String The response body as a string.
+	 */
+	public String httpGet(String urlString) {
+		StringBuilder result = new StringBuilder();
+		BufferedReader rd = null;
+		HttpURLConnection conn = null;
+		try {
+			URL url = new URL(urlString);
+			conn = (HttpURLConnection) url.openConnection();
+			conn.setRequestMethod("GET");
+			conn.setRequestProperty("Accept", "application/vnd.github+json");
+			conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+			conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+
+			rd = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+			String line;
+			while ((line = rd.readLine()) != null) {
+				result.append(line);
+			}
+		} catch (Exception e) {
+			throw new RuntimeException("HTTP GET Failed: " + e.getMessage());
+		} finally {
+			if (rd != null) {
+				try {
+					rd.close();
+				} catch (Exception e) {}
+			}
+			if (conn != null) {
+				conn.disconnect();
+			}
+		}
+		return result.toString();
+	}
+
+	/*
+	 * Recursively deletes all contents inside a directory and the directory itself.
+	 *
+	 * @param File dir The directory to delete.
+	 */
+	public void clearDirectory(File dir) {
+		if (dir != null && dir.isDirectory()) {
+			File[] children = dir.listFiles();
+			if (children != null) {
+				for (int i = 0; i < children.length; i++) {
+					File child = children[i];
+					if (child.isDirectory()) {
+						clearDirectory(child);
+					} else {
+						child.delete();
+					}
+				}
+			}
+			dir.delete();
+		}
+	}
+
+	/*
+	 * Extracts a ZIP archive into a target folder, replacing any matching top-level folders.
+	 *
+	 * @param File zipFile The source ZIP file.
+	 * @param String targetFolderPath Destination directory path.
+	 * @return String Path to the first extracted directory, or the base destination path.
+	 */
+	public String unzipFile(File zipFile, String targetFolderPath) {
+		File baseDest = new File(targetFolderPath);
+		if (!baseDest.exists()) {
+			baseDest.mkdirs();
+		}
+
+		/* Scan ZIP to identify top-level folders to overwrite cleanly. */
+		List topFolders = new ArrayList();
+		ZipInputStream zisScan = null;
+		try {
+			zisScan = new ZipInputStream(new FileInputStream(zipFile));
+			ZipEntry entryScan = zisScan.getNextEntry();
+
+			while (entryScan != null) {
+				String name = entryScan.getName();
+				int slashIndex = name.indexOf("/");
+				if (slashIndex != -1) {
+					String topFolder = name.substring(0, slashIndex);
+					if (!topFolders.contains(topFolder)) {
+						topFolders.add(topFolder);
+					}
+				} else if (entryScan.isDirectory()) {
+					if (!topFolders.contains(name)) {
+						topFolders.add(name);
+					}
+				}
+				zisScan.closeEntry();
+				entryScan = zisScan.getNextEntry();
+			}
+		} finally {
+			if (zisScan != null) {
+				try {
+					zisScan.close();
+				} catch (Exception e) {}
+			}
+		}
+
+		/* Remove existing top-level folders that match those in the ZIP. */
+		for (String folderName: topFolders) {
+			File targetFolder = new File(baseDest, folderName);
+			if (targetFolder.exists() && targetFolder.isDirectory()) {
+				clearDirectory(targetFolder);
+			}
+		}
+
+		/* Extract all entries from the ZIP archive. */
+		ZipInputStream zis = null;
+		String firstDir = null;
+		try {
+			zis = new ZipInputStream(new FileInputStream(zipFile));
+			ZipEntry entry = zis.getNextEntry();
+			byte[] buffer = new byte[1024];
+
+			while (entry != null) {
+				File newFile = new File(baseDest, entry.getName());
+
+				if (entry.isDirectory()) {
+					newFile.mkdirs();
+					if (firstDir == null) {
+						firstDir = newFile.getAbsolutePath();
+					}
+				} else {
+					File parent = newFile.getParentFile();
+					if (parent != null && !parent.exists()) {
+						parent.mkdirs();
+					}
+
+					FileOutputStream fos = null;
+					try {
+						fos = new FileOutputStream(newFile);
+						int len;
+						while ((len = zis.read(buffer)) > 0) {
+							fos.write(buffer, 0, len);
+						}
+					} finally {
+						if (fos != null) {
+							try {
+								fos.close();
+							} catch (Exception e) {}
+						}
+					}
+				}
+				zis.closeEntry();
+				entry = zis.getNextEntry();
+			}
+		} finally {
+			if (zis != null) {
+				try {
+					zis.close();
+				} catch (Exception e) {}
+			}
+		}
+
+		return (firstDir != null) ? firstDir : baseDest.getAbsolutePath();
+	}
+
+	/*
+	 * Downloads a file via Android DownloadManager and moves it to the destination path.
+	 * ! Blocks the current thread until download finishes or times out.
+	 *
+	 * @param String url Direct download URL.
+	 * @param String destinationPath Target file or directory path.
+	 * @return String Absolute path of the downloaded file.
+	 */
+	public String downloadFile(String url, String destinationPath) {
+		File dest = new File(destinationPath);
+		File finalFile = null;
+
+		if (destinationPath.endsWith("/") || (dest.exists() && dest.isDirectory())) {
+			if (!dest.exists()) {
+				dest.mkdirs();
+			}
+
+			String fileName = null;
+			try {
+				String uriPath = new java.net.URI(url).getPath();
+				fileName = uriPath.substring(uriPath.lastIndexOf('/') + 1);
+			} catch (Exception e) {}
+
+			if (fileName == null || fileName.length() == 0 || fileName.equals("raw")) {
+				fileName = "downloaded.zip";
+			}
+
+			finalFile = new File(dest, fileName);
+		} else {
+			File parent = dest.getParentFile();
+			if (parent != null && !parent.exists()) {
+				parent.mkdirs();
+			}
+			finalFile = dest;
+		}
+
+		/* Stage download in public Download folder first for DownloadManager compatibility. */
+		File downloadDir = new File("/storage/emulated/0/Download");
+		if (!downloadDir.exists()) {
+			downloadDir.mkdirs();
+		}
+		File dlFile = new File(downloadDir, finalFile.getName());
+
+		/* Delete existing staged file to prevent DownloadManager from renaming with "-1". */
+		if (dlFile.exists()) {
+			dlFile.delete();
+		}
+
+		DownloadManager dm = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+		Uri downloadUri = Uri.parse(url);
+		DownloadManager.Request request = new DownloadManager.Request(downloadUri);
+
+		request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI | DownloadManager.Request.NETWORK_MOBILE);
+		request.setTitle("Downloading " + finalFile.getName());
+		request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+		request.setDestinationUri(Uri.fromFile(dlFile));
+
+		long downloadId = dm.enqueue(request);
+		boolean downloading = true;
+		long startTime = System.currentTimeMillis();
+
+		while (downloading) {
+			if (System.currentTimeMillis() - startTime > timeoutDuration) {
+				dm.remove(new long[] { downloadId });
+				if (dlFile.exists()) {
+					dlFile.delete();
+				}
+				String errorTitle = "Native Download Failed";
+				String errorMessage = "Native Download Failed. Reason Code: Timeout after " + timeoutDuration + "ms";
+				tasker.showToast(errorMessage, errorTitle);
+				throw new RuntimeException(errorMessage);
+			}
+
+			DownloadManager.Query query = new DownloadManager.Query();
+			query.setFilterById(new long[] { downloadId });
+
+			Cursor cursor = dm.query(query);
+			if (cursor != null) {
+				try {
+					if (cursor.moveToFirst()) {
+						int statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+						int status = cursor.getInt(statusIndex);
+
+						if (status == DownloadManager.STATUS_SUCCESSFUL) {
+							downloading = false;
+						} else if (status == DownloadManager.STATUS_FAILED) {
+							downloading = false;
+							int reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON);
+							int reason = cursor.getInt(reasonIndex);
+							if (dlFile.exists()) {
+								dlFile.delete();
+							}
+							throw new RuntimeException("Native Download Failed. Reason Code: " + reason);
+						}
+					}
+				} finally {
+					cursor.close();
+				}
+			}
+
+			if (downloading) {
+				try {
+					java.lang.Thread.sleep(1000);
+				} catch (Exception e) {}
+			}
+		}
+
+		/* Move file from staging Download folder to final destination. */
+		if (finalFile.exists()) {
+			finalFile.delete();
+		}
+		if (!dlFile.renameTo(finalFile)) {
+			FileInputStream inStream = null;
+			FileOutputStream outStream = null;
+			try {
+				inStream = new FileInputStream(dlFile);
+				outStream = new FileOutputStream(finalFile);
+				byte[] buffer = new byte[1024];
+				int length;
+				while ((length = inStream.read(buffer)) > 0) {
+					outStream.write(buffer, 0, length);
+				}
+			} catch (Exception e) {
+				throw new RuntimeException("Failed to move downloaded file to destination: " + e.getMessage());
+			} finally {
+				if (inStream != null) {
+					try {
+						inStream.close();
+					} catch (Exception e) {}
+				}
+				if (outStream != null) {
+					try {
+						outStream.close();
+					} catch (Exception e) {}
+				}
+			}
+			dlFile.delete();
+		}
+
+		/* Rename .txt files containing ZIP magic bytes to .zip. */
+		if (finalFile.getName().endsWith(".txt")) {
+			FileInputStream fis = null;
+			try {
+				fis = new FileInputStream(finalFile);
+				byte[] headerSniff = new byte[4];
+				int readBytes = fis.read(headerSniff);
+				if (readBytes >= 2 && headerSniff[0] == 0x50 && headerSniff[1] == 0x4B) {
+					String newPath = finalFile.getAbsolutePath().replaceAll("(?i)\\.txt$", ".zip");
+					File renamed = new File(newPath);
+					if (renamed.exists()) {
+						renamed.delete();
+					}
+					if (finalFile.renameTo(renamed)) {
+						return renamed.getAbsolutePath();
+					}
+				}
+			} catch (Exception e) {} finally {
+				if (fis != null) {
+					try {
+						fis.close();
+					} catch (Exception e) {}
+				}
+			}
+		}
+
+		return finalFile.getAbsolutePath();
+	}
+
+	/*
+	 * Downloads a file and extracts it if it is a raw ZIP or Base64-encoded ZIP.
+	 *
+	 * @param String url Direct download URL.
+	 * @param String destinationPath Target directory or file path.
+	 * @return String Path to extracted directory or downloaded file.
+	 */
+	public String downloadAndUnzip(String url, String destinationPath) {
+		String finalDownloadedPath = downloadFile(url, destinationPath);
+		File downloadedFile = new File(finalDownloadedPath);
+
+		byte[] header = new byte[4];
+		int headerRead = 0;
+		FileInputStream fis = null;
+		try {
+			fis = new FileInputStream(downloadedFile);
+			headerRead = fis.read(header);
+		} finally {
+			if (fis != null) {
+				try {
+					fis.close();
+				} catch (Exception e) {}
+			}
+		}
+
+		boolean isRealZip = (headerRead >= 2 && header[0] == 0x50 && header[1] == 0x4B);
+
+		/* Attempt Base64 decode if the file does not start with ZIP magic bytes. */
+		if (!isRealZip) {
+			byte[] data = new byte[(int) downloadedFile.length()];
+			FileInputStream fis2 = null;
+			try {
+				fis2 = new FileInputStream(downloadedFile);
+				int offset = 0;
+				while (offset < data.length) {
+					int read = fis2.read(data, offset, data.length - offset);
+					if (read == -1) {
+						break;
+					}
+					offset += read;
+				}
+			} finally {
+				if (fis2 != null) {
+					try {
+						fis2.close();
+					} catch (Exception e) {}
+				}
+			}
+
+			String base64String = new String(data).trim();
+			try {
+				byte[] decodedBytes = android.util.Base64.decode(base64String, android.util.Base64.DEFAULT);
+				if (decodedBytes.length > 2 && decodedBytes[0] == 0x50 && decodedBytes[1] == 0x4B) {
+					FileOutputStream fos;
+					try {
+						fos = new FileOutputStream(downloadedFile);
+						fos.write(decodedBytes);
+					} finally {
+						if (fos != null) {
+							try {
+								fos.close();
+							} catch (Exception e) {}
+						}
+					}
+					isRealZip = true;
+				}
+			} catch (Exception e) {
+				return finalDownloadedPath;
+			}
+		}
+
+		if (finalDownloadedPath.toLowerCase().endsWith(".zip") || isRealZip) {
+			String extractedPath = unzipFile(downloadedFile, downloadedFile.getParent());
+			downloadedFile.delete();
+			return extractedPath;
+		}
+
+		return finalDownloadedPath;
+	}
+
+	/*
+	 * Prompts the user to select a directory using Android's Document Tree picker.
+	 ! Blocks until the user selects a folder or cancels.
+	 *
+	 * @param String initialUriString Optional initial directory URI or path.
+	 * @return String Real filesystem path of the chosen directory, or null if canceled.
+	 */
+	public String pickDirectory(String initialUriString) {
+		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+
+		if (initialUriString != null && !initialUriString.isEmpty()) {
+			Uri pickerInitialUri = Uri.parse(initialUriString);
+			intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, pickerInitialUri);
+		}
+
+		io.reactivex.Single resultSingle = tasker.getWithActivityForResult(intent);
+		Intent resultIntent = (Intent) resultSingle.blockingGet();
+
+		if (resultIntent == null) {
+			return null;
+		}
+
+		Uri treeUri = resultIntent.getData();
+		if (treeUri == null) {
+			return null;
+		}
+		return tasker.convertToRealFilePath(treeUri);
+	}
+
+	/*
+	 * Displays a modal confirmation dialog and waits for user selection.
+	 * ! Blocks the script thread until a button is clicked or the dialog times out.
+	 *
+	 * @param String title Dialog title.
+	 * @param String message Dialog body message.
+	 * @param String positiveText Positive button label.
+	 * @param String negativeText Negative button label.
+	 * @param String neutralText Optional neutral button label.
+	 * @return String Label of the clicked button, or "canceled" if dismissed.
+	 */
+	public String confirmDialog(String title, String message, String positiveText, String negativeText, String neutralText) {
+		SingleSubject resultSignal = SingleSubject.create();
+		java.util.function.Consumer myActivityConsumer = new java.util.function.Consumer() {
+			accept(Object activity) {
+				final Activity currentActivity = (Activity) activity;
+				DialogInterface.OnClickListener onClickListener = new DialogInterface.OnClickListener() {
+					onClick(DialogInterface dialog, int which) {
+						String result = "canceled";
+						if (which == DialogInterface.BUTTON_POSITIVE) {
+							result = positiveText;
+						} else if (which == DialogInterface.BUTTON_NEGATIVE) {
+							result = negativeText;
+						} else if (which == DialogInterface.BUTTON_NEUTRAL) {
+							result = neutralText;
+						}
+						resultSignal.onSuccess(result);
+						currentActivity.finish();
+					}
+				};
+
+				DialogInterface.OnCancelListener onCancelListener = new DialogInterface.OnCancelListener() {
+					onCancel(DialogInterface dialog) {
+						resultSignal.onSuccess("canceled");
+						currentActivity.finish();
+					}
+				};
+
+				AlertDialog.Builder builder = new AlertDialog.Builder(currentActivity, AlertDialog.THEME_DEVICE_DEFAULT_DARK);
+				builder.setTitle(title);
+				builder.setMessage(message);
+				builder.setPositiveButton(positiveText, onClickListener);
+				builder.setNegativeButton(negativeText, onClickListener);
+				if (neutralText != null) {
+					builder.setNeutralButton(neutralText, onClickListener);
+				}
+
+				builder.setCancelable(true);
+				builder.setOnCancelListener(onCancelListener);
+				builder.create().show();
+			}
+		};
+
+		tasker.doWithActivity(myActivityConsumer);
+		String userChoice = (String) resultSignal.blockingGet();
+		return userChoice;
+	}
+
+	/*
+	 * Downloads and extracts all configured latest release files to the target directory.
+	 *
+	 * @return String The target directory path, or null if no directory is set.
+	 */
+	String update() {
+		if (directoryPath == null) {
+			tasker.showToast("No folder selected");
+			return null;
+		}
+		for (String url: urls) {
+			downloadAndUnzip(url, directoryPath);
+		}
+		return directoryPath;
+	}
+
+	/*
+	 * Fetches matching asset download URLs from the most recent GitHub release (including pre-releases).
+	 *
+	 * @return List List of matching browser download URLs.
+	 */
+	List getLatestUrls() {
+		if (owner == null || repo == null) {
+			throw new JavaCodeException("Owner and repo must be set before fetching release URLs.");
+		}
+		String preReleaseUrl = "https://api.github.com/repos/" + owner + "/" + repo + "/releases";
+		String bodyJson = httpGet(preReleaseUrl);
+		JSONArray jsonArray = new JSONArray(bodyJson);
+		if (jsonArray.length() == 0) {
+			return new ArrayList();
+		}
+		JSONArray assetsArray = jsonArray.getJSONObject(0).getJSONArray("assets");
+		List latestUrls = new ArrayList();
+		for (int i = 0; i < assetsArray.length(); i++) {
+			JSONObject asset = assetsArray.getJSONObject(i);
+			String url = asset.getString("browser_download_url");
+			String fileName = asset.getString("name");
+			if (targetFiles.contains(fileName)) {
+				latestUrls.add(url);
+			}
+		}
+		return latestUrls;
+	}
+
+	/*
+	 * Downloads and extracts matching assets from the latest GitHub pre-release.
+	 *
+	 * @return String The target directory path, or null if no directory is set.
+	 */
+	public String updatePreRelease() {
+		if (directoryPath == null) {
+			tasker.showToast("No folder selected");
+			return null;
+		}
+		List preReleaseUrls = getLatestUrls();
+		for (String url: preReleaseUrls) {
+			downloadAndUnzip(url, directoryPath);
+		}
+		return directoryPath;
+	}
+
+	/*
+	 * Prompts the user to download a supported Tasker version via Dropbox links.
+	 */
+	void downloadTaskerDialog() {
+		String title = "Your tasker version is not supported. ";
+		String message = versionHeaderMessage.formatted(taskerVersion()) + "\n" + versionErrorMessage + "\n\nPlease update via dropbox link provided by Joao.";
+		String positiveText = "Direct version";
+		String negativeText = "Beta store version";
+		String neutralText = "Cancel";
+		String input = confirmDialog(title, message, positiveText, negativeText, neutralText);
+		switch(input) {
+			case positiveText:
+				browseUrl(directLink);
+				break;
+			case negativeText:
+				browseUrl(storeLink);
+				break;
+		}
+	}
+
+	/*
+	 * Validates and sets the destination directory path for downloaded resources.
+	 *
+	 * @param String path Local filesystem directory path.
+	 */
+	void setDirectoryPath(String path) {
+		File dir = new File(path);
+		if (!dir.exists() || !dir.isDirectory()) {
+			throw new JavaCodeException("The provided path is not a valid directory: " + path);
+		}
+		super.directoryPath = path;
+	}
+
+	/*
+	 * Guides the user through version verification, folder selection, and importing GitHub resources.
+	 *
+	 * @return String The destination directory path if imported, or null if aborted.
+	 */
+	String importDialog() {
+		if (!meetTaskerVersion()) {
+			downloadTaskerDialog();
+			return null;
+		}
+
+		String message;
+		if (directoryPath == null) {
+			message = "Select a folder to save all the necessary files.\n\nMake sure to create a folder first unless you want to save them there";
+		} else {
+			message = "Necessary files will be saved at " + directoryPath;
+		}
+
+		String title = "Download";
+		String positiveText = "Next";
+		String negativeText = "Cancel";
+		String neutralText = "Check URLs";
+		String warningText = "\n\nMake sure to always check the links first by inspecting the code and you're confident that they are safe before importing.";
+		String fullMessage = message + warningText;
+		String input = confirmDialog(title, fullMessage, positiveText, negativeText, neutralText);
+
+		switch(input) {
+			case negativeText:
+				tasker.showToast("Resources are not imported!");
+				return null;
+			case neutralText:
+				for (String url:urls) {
+					browseUrl(url);
+					java.lang.Thread.sleep(200);
+				}
+				return null;
+			case positiveText:
+				String pickPath = "/storage/emulated/0";
+				if (directoryPath == null) {
+					if (directoryPath != null) pickPath = directoryPath;
+					directoryPath = pickDirectory(pickPath);
+				}
+				String updatePath = update();
+				if (updatePath != null) {
+					String appName = context.getApplicationContext().getApplicationInfo().loadLabel(context.getPackageManager());
+					String packageName = context.getPackageName();
+					tasker.showToast("Restarting " + appName + " (" + packageName + ") is recommended ", "Download is finished");
+					return updatePath;
+				}
+				return null;
+		}
+		return null;
+	}
+
+	/*
+	 * Binds this scripted object's namespace into the caller's namespace.
+	 */
+	void bind() {
+		bind(this.caller, super.namespace);
+	}
+
+	return this;
+}

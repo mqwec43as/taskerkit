@@ -1,0 +1,132 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.task");
+
+import bsh.This;
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import android.os.Bundle;
+import java.util.concurrent.ConcurrentHashMap;
+
+SimpleAndRegex() {
+	final String SIMPLE_REGEX_TASK = "📦 Kit Simple Match Regex";
+	This taskerKit = getTaskerKit();
+	This TaskResultManager = taskerKit.TaskResultManager;
+
+	final String ORIGINAL_TEXT_VAR = "taskerkit_original_text";
+	final String PATTERN_VAR = "taskerkit_pattern";
+	final String PATTERN_TYPE = "taskerkit_pattern_type";
+	final String TEXT_VAR = "taskerkit_text";
+	final String TYPE_REGEX = "regex";
+	final String TYPE_SIMPLE = "simple";
+	final String BUNDLE_VAR = "taskerkit_bundle";
+
+	void restruct() {
+		// * Because Tasker doesn't have option automatically add structure when calling a task
+		JavaCodeSceneV2Helper target = this.caller.tasker;
+		Bundle vars = target.getTaskVariables();
+		for (String key: vars.keySet()) {
+			if (key.contains("#@")) continue;
+			Object value = vars.get(key);
+			target.setVariable(key, value, true);
+		}
+		Bundle copied = new Bundle(vars);
+		target.setJavaVariable(BUNDLE_VAR, copied);
+	}
+
+	isCallbackValid(This callback) {
+		boolean hasSuccess = callback.namespace.getMethod("onResult", new Class[] { This.class }) != null;
+		return hasSuccess;
+	}
+
+	query(String logId, String pattern, String text, boolean useRegex, This callback) {
+		if (!isCallbackValid(callback)) {
+			throw new Exception("Invalid callback. Missing onResult(bsh.This SimpleRegexResult) method");
+		}
+
+		Map vars = new HashMap();
+		vars.put(ORIGINAL_TEXT_VAR, text);
+		vars.put(PATTERN_VAR, pattern);
+		vars.put(PATTERN_TYPE, useRegex ? TYPE_REGEX : TYPE_SIMPLE);
+		taskCallback() {
+			boolean useFallback = false;
+			onSuccess(JavaCodeSceneV2Helper taskResult) {
+				This infoResult = SimpleRegexResult(taskResult);
+				callback.onResult(infoResult);
+			}
+			return this;
+		}
+		TaskResultManager.callTask(SIMPLE_REGEX_TASK, vars, taskCallback());
+	}
+
+	regexMatch(String logId, String pattern, String text, This callback) {
+		query(logId, pattern, text, true, callback);
+	}
+
+	simpleMatch(String logId, String pattern, String text, This callback) {
+		query(logId, pattern, text, false, callback);
+	}
+
+	SimpleRegexResult(JavaCodeSceneV2Helper taskResult) {
+        tasker.setJavaVariable("taskResult", taskResult);
+		Bundle copy = new Bundle(taskResult.taskVariables);
+		Bundle old = taskResult.getJavaVariable(BUNDLE_VAR);
+		// * Filter copy and only keep the new variables with new values or new names
+		Bundle newVars = new Bundle();
+		for (String key: copy.keySet()) {
+			if (key.contains("#@")) continue;
+			if (!old.containsKey(key)) {
+				newVars.putString(key, copy.get(key));
+			} else {
+				String oldValue = old.get(key);
+				String newValue = copy.get(key);
+				if (!oldValue.equals(newValue)) {
+					newVars.putString(key, newValue);
+				}
+			}
+		}
+
+        String originalText = copy.get(ORIGINAL_TEXT_VAR);
+        String pattern = copy.get(PATTERN_VAR);
+        String patternType = copy.get(PATTERN_TYPE);
+        String text = copy.get(TEXT_VAR);
+
+        boolean isMatchFound = Boolean.parseBoolean(newVars.get("%mt_match_found"));
+        List matchGroups = new ArrayList();
+        List matches = new ArrayList();
+        Map generatedVariables = new HashMap();
+		for (String key: newVars.keySet()) {
+			if (key.matches("%mt_groups[0-9]+")) {
+                matchGroups.add(newVars.get(key));
+            } else if (key.matches("%mt_match[0-9]+")) {
+                matches.add(newVars.get(key));
+            } else if (!key.startsWith("%taskerkit_") && !key.startsWith("%mt_match") && !key.startsWith("%mt_match_found")) {
+                generatedVariables.put(key, newVars.get(key));
+            }
+		}
+
+        isMatchFound() {
+            return isMatchFound;
+        }
+
+        getMatchGroups() {
+            return matchGroups;
+        }
+
+        getMatches() {
+            return matches;
+        }
+
+        getGeneratedVariables() {
+            return generatedVariables;
+        }
+
+        getOriginalText() {
+            return originalText;
+        }
+		return this;
+	}
+
+	return this;
+}

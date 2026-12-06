@@ -1,0 +1,275 @@
+importCommands("taskerkit.variable.builtin");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.sqlite");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import android.os.Bundle;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.UUID;
+import java.util.Collections;
+
+TaskerVariablesGroup() {
+	final int CALLED_BY_PROFILE = 0;
+	final int CALLED_BY_TASK = 1;
+	final int CALLED_BY_SCENE_V2 = 2;
+	final int CALLED_BY_SCENE_V1 = 3;
+	final int CALLED_BY_TOAST = 4;
+	final int CALLED_BY_NOTIFY = 5;
+	final int CALLED_BY_RUN = 6;
+	final int CALLED_BY_LAUCH = 7;
+
+	final String LOG_GROUP_JAVA_VARIABLE = "taskerkit_log_group_id";
+	final This taskerKit = getTaskerKit();
+	final This LogInfo = taskerKit.KitInfo.LogInfo;
+	final int INVALID_DATA = -1;
+	final This TaskerVariableInfo = TaskerVariableInfo();
+	final This KitDatabase = taskerKit.KitDatabase;
+	final This SavedVariablesManager = taskerKit.SavedVariablesManager;
+	final This variablesTable = KitDatabase.DatabaseInfo.getTable("variables");
+	final This saveLogTable = KitDatabase.DatabaseInfo.getTable("save_log");
+	final This TOP = this;
+	int taskId = INVALID_DATA;
+	String taskName;
+	int projectId = INVALID_DATA;
+	TaskForHelper task;
+	UUID logGroupdId;
+	List recallList = new ArrayList();
+	List originalCallers = new ArrayList();
+	Map variablesGroup = new HashMap();
+	Bundle vars;
+	JavaCodeSceneV2Helper source;
+	int logType = LogInfo.TYPE_DEFAULT;
+
+	/*
+	 * Set source for the saving log
+	 ! Must be executed on the same thread os Java code action
+	 */
+	void setSource(JavaCodeSceneV2Helper target) {
+		if (target == null) {
+			throw new JavaCodeException("tasker is null.");
+		}
+		super.vars = new Bundle(target.taskVariables);;
+		super.source = target;
+		super.task = target.task;
+		super.taskId = task.taskId;
+		super.taskName = task.name;
+		super.projectId = task.projectId;
+		super.logGroupdId = UUID.randomUUID();
+		UUID existingGroupdId = target.getJavaVariable(LOG_GROUP_JAVA_VARIABLE);
+		super.originalCallers.addAll(getCallers());
+		if (existingGroupdId != null) {
+			super.logGroupdId = existingGroupdId;
+		} else {
+			target.setJavaVariable(LOG_GROUP_JAVA_VARIABLE, super.logGroupdId);
+		}
+	}
+
+	JavaCodeSceneV2Helper getSource() {
+		if (source == null) {
+			throw new JavaCodeException("Source is null. Set source first.");
+		}
+		return super.source;
+	}
+
+	List getCallers() {
+		boolean notFound;
+		int index;
+		List callers = new ArrayList();
+		while (!notFound) {
+			index++;
+			String caller = super.vars.get("%caller" + index);
+			if (caller != null) {
+				callers.add(caller);
+			} else {
+				notFound = true;
+			}
+		}
+		return callers;
+	}
+
+	void addRecallList(List list) {
+		for (Object item: list) {
+			String logId;
+			if (item instanceof String) {
+				logId = item;
+			} else if (item instanceof This) {
+				logId = item.logId;
+			}
+			if (!super.recallList.contains(logId)) {
+				super.recallList.add(logId);
+			}
+		}
+	}
+
+	void addRecall(String logId) {
+		if (!super.recallList.contains(logId)) {
+			super.recallList.add(logId);
+		}
+	}
+
+	String getLatestRecallId() {
+		List latestLog = KitDatabase.read("select log_id, recall_list from save_log WHERE task_id='" + super.taskId + "' AND log_type=" + LogInfo.TYPE_DEFAULT + " ORDER BY time DESC LIMIT 1");
+		String deleteLogId;
+		if (!latestLog.isEmpty()) {
+			Map data = latestLog.getFirst();
+			boolean shouldDelete = !data.get("recall_list").equals("[]");
+			if (shouldDelete) {
+				deleteLogId = data.get("log_id");
+			}
+		}
+		return deleteLogId;
+	}
+
+	void log(This taskVariables, int logType) {
+		if (!taskerKit.TaskVariableMonitor.isLogTriggered(taskVariables.task.taskId, taskVariables.vars)) {
+			return;
+		}
+		variablesGroup.put(taskVariables.actionIndex, taskVariables);
+		taskVariables.load();
+		List rows = taskVariables.getRowDatas();
+		String rowsString = String.join(",\n\n", rows);
+		String callerType = "other";
+		List callers = taskVariables.callers;
+
+		String firstCaller = callers.isEmpty() ? callerType : callers.get(0);
+		if (!firstCaller.contains("=")) {
+			callerType = firstCaller;
+		} else {
+			String[] parts = firstCaller.split("=");
+			callerType = parts[0];
+		}
+
+		// Keep only the latest log for tasks feed with recalls
+		if (!super.recallList.isEmpty() && logType == LogInfo.TYPE_DEFAULT) {
+			String deletedRecallId = getLatestRecallId();
+			if (deletedRecallId != null) {
+				KitDatabase.write("DELETE FROM save_log WHERE log_id='" + deletedRecallId + "'");
+				KitDatabase.write("DELETE FROM variables WHERE log_id='" + deletedRecallId + "'");
+				log("Deleteing log id: " + deletedRecallId);
+			} else {
+				log("No log to delete.");
+			}
+		}
+
+		String variableQuery = "INSERT INTO variables " + variablesTable.columnText + " VALUES \n\n" + rowsString;
+		String saveLogQuery = "INSERT INTO save_log " + saveLogTable.columnText + " VALUES \n";
+		Object[] saveLogData = {
+			taskVariables.uuid,
+			super.logGroupdId,
+			super.taskId,
+			super.taskName,
+			taskVariables.time,
+			tasker.toJson(callers, true),
+			rows.size(),
+			taskVariables.actionIndex,
+			callerType,
+			tasker.toJson(super.recallList, true),
+			logType
+		};
+		saveLogQuery += KitDatabase.createRow(saveLogData) + ";";
+		KitDatabase.write(saveLogQuery);
+		KitDatabase.write(variableQuery);
+	}
+
+	void logAll(int logType) {
+		for (This taskVariables: variablesGroup.values()) {
+			try {
+				log(taskVariables, logType);
+			} catch (e) {
+				log("Logging: " + taskVariables.uuid + " " + e.getMessage(), "ERROR", TOP);
+			}
+		}
+	}
+
+	void addTaskVariables(This taskVariables) {
+		variablesGroup.put(taskVariables.actionIndex, taskVariables);
+	}
+
+	This updateData() {
+		This taskVariables = TaskerVariableInfo.getTaskVariables(getSource());
+		variablesGroup.put(taskVariables.actionIndex, taskVariables);
+		return taskVariables;
+	}
+
+	This getLastTaskVariables() {
+		List actionIndexes = new ArrayList(variablesGroup.keySet());
+		Collections.sort(actionIndexes);
+		This taskVariables = variablesGroup.get(actionIndexes.getLast());
+		return taskVariables;
+	}
+
+	int getLastIndex() {
+		List actionIndexes = new ArrayList(variablesGroup.keySet());
+		Collections.sort(actionIndexes);
+		return actionIndexes.getLast();
+	}
+
+	int getCurrentActionIndex() {
+		return getSource().task.currentActionIndex;
+	}
+
+	List getActionIndexes() {
+		List actionIndexes = new ArrayList(variablesGroup.keySet());
+		Collections.sort(actionIndexes);
+		return actionIndexes;
+	}
+
+	boolean isActionChanged() {
+		int currentIndex = getCurrentActionIndex();
+		int lastIndex = getLastIndex();
+		return currentIndex != lastIndex && currentIndex > lastIndex;
+	}
+
+	/*
+	 * VARIABLE MANIPULATION METHODS
+	 */
+
+
+	void setVariable(String name, String value) {
+		getSource().setVariable(name, value, true);
+	}
+
+	void clearArrays(String name) {
+		if (!name.startsWith("%")) {
+			name = "%" + name;
+		}
+		Pattern arrayName = Pattern.compile(Pattern.quote(name) + "\\d+$");
+		List keys = new ArrayList(getSource().getTaskVariables().keySet());
+		List keysToClear = new ArrayList();
+		for (String key: keys) {
+			if (key == null) continue;
+			if (arrayName.matcher(key).matches()) keysToClear.add(key);
+		}
+		for (String key: keysToClear) {
+			getSource().setVariable(key, null);
+		}
+	}
+
+	void feedVariables(List inputVars) {
+		List deletedArrays = new ArrayList();
+		for (This var: inputVars) {
+			String name = "%" + var.name;
+			if (var.isArray() && !deletedArrays.contains(var.getBaseName())) {
+				clearArrays(name);
+				deletedArrays.add(var.baseName);
+			}
+			setVariable(var.name, var.value);
+		}
+	}
+
+	void feedVariables(This taskVariables) {
+		taskVariables.load();
+		feedVariables(taskVariables.getVariables());
+	}
+
+	void feedVarialbes(String logId) {
+		List savedVars = SavedVariablesManager.getSavedVariables(logId);
+		feedVariables(savedVars);
+	}
+
+	return this;
+}

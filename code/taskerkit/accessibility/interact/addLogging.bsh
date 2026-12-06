@@ -1,0 +1,32 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.accessibility.actions");
+importCommands("taskerkit.accessibility.main");
+importCommands("taskerkit.accessibility.global");
+importCommands("taskerkit.accessibility.config");
+
+import bsh.This;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+addLogging() {
+	This taskerKit = getTaskerKit();
+	This KitInfo = taskerKit.KitInfo;
+	taskerKit.set();
+	click("id", "net.dinglisch.android.taskerm:id/button_add_action");
+	setText("Filter", "Java Code");
+	click("Java Code");
+	String label = "Taskerkit log";
+	String text = "taskerKit.log();";
+	setText("id", "net.dinglisch.android.taskerm:id/edittext", text);
+	click(click("id", "net.dinglisch.android.taskerm:id/condition_add"));
+	setText("id", "net.dinglisch.android.taskerm:id/lhs", KitInfo.LOG_TOGGLE_JAVA_VARIABLE);
+	setText("id", "net.dinglisch.android.taskerm:id/lhs", taskerKit.namespace.name, 1);
+	click("id", "net.dinglisch.android.taskerm:id/op");
+	AccessibilityNodeInfo node = scrollFromNodeTo("Equals", "Is Set");
+	click(node);
+	click("id", "net.dinglisch.android.taskerm:id/op", 1);
+	AccessibilityNodeInfo node = scrollFromNodeTo("Equals", "Is Set");
+	click(node);
+	click("id", "net.dinglisch.android.taskerm:id/label_checkbox");
+	setText("Optional", label);
+	back();
+}

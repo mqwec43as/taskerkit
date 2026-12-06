@@ -1,0 +1,140 @@
+importCommands("taskerkit.utils");
+
+import bsh.This;
+import android.graphics.PorterDuff;
+
+AssistButtonManager(This taskerKitBar) {
+    This KitInfo = taskerKitBar.KitInfo;
+
+    int[] iconButtonIds = {
+        KitInfo.ACTIONS_GROUP_BUTTON,
+        KitInfo.CLOSE_BUTTON,
+        KitInfo.SETTING_BUTTON,
+        KitInfo.OMNI_BUTTON,
+        KitInfo.HANDLE_BUTTON,
+        KitInfo.LIVE_BUTTON,
+        KitInfo.CLOSE_LIVE_BUTTON
+    };
+
+    final int ACTION_HIDE = 0; 
+    final int ACTION_UNHIDE = 1;
+    final int ACTION_REMOVE_FROM_CONTAINER = 2;
+    final int ACTION_ADD_TO_CONTAINER = 3;
+    final int ACTION_TOUCHABLE = 4;
+    final int ACTION_UNTOUCHABLE = 5;
+
+    int isShowing = 0;
+
+    getIconButton(int iconId) {
+        return taskerKitBar.buttons.get(iconId);
+    }
+
+    actions(int iconsIds, int action) {
+        for (int iconId: iconButtonIds) {
+            boolean isTargeted = (iconId & iconsIds) == iconId;
+            if (!isTargeted) continue;
+            This iconButton = getIconButton(iconId);
+            if (iconButton == null) continue;
+            switch(action) {
+                case ACTION_HIDE:
+                    iconButton.hide(); 
+                    break;
+                case ACTION_UNHIDE:
+                    iconButton.unhide();
+                    break;
+                case ACTION_REMOVE_FROM_CONTAINER:
+                    iconButton.removeFromContainer();
+                    break;
+                case ACTION_ADD_TO_CONTAINER:
+                    iconButton.addToContainer();
+                    break;
+                case ACTION_TOUCHABLE:
+                    iconButton.setTouchState(true);
+                    break;
+                case ACTION_UNTOUCHABLE:
+                    iconButton.setTouchState(false);
+                    break;
+            };
+        }
+    }
+
+    hideButtons(int iconIds) {
+        actions(iconIds, ACTION_HIDE);
+        taskerKitBar.refreshSize();
+    }
+
+    unhideButtons(int iconIds) {
+        actions(iconIds, ACTION_UNHIDE);
+        taskerKitBar.refreshSize();
+    }
+
+    removeButtonsFromContainer(int iconIds) {
+        actions(iconIds, ACTION_REMOVE_FROM_CONTAINER);
+    }
+
+    addButtonsToContainer(int iconIds) {
+        actions(iconIds, ACTION_ADD_TO_CONTAINER);
+    }
+
+    setButtonsTouchState(int iconIds, boolean isActive) {
+        actions(iconIds, isActive ? ACTION_TOUCHABLE : ACTION_UNTOUCHABLE);
+    }
+
+    setIcon(int iconId, Drawable icon) {
+        This iconButton = getIconButton(iconId);
+        if (iconButton == null) return this;
+        iconButton.setIcon(icon);
+        return this;
+    }
+
+    setIcon(int iconId, String resourceId) {
+        This iconButton = getIconButton(iconId);
+        if (iconButton == null) return this;
+        iconButton.setIcon(resourceId);
+        return this;
+    }
+
+    setTemporaryIcon(int iconId, Drawable icon) {
+        This iconButton = getIconButton(iconId);
+        if (iconButton == null) return this;
+        iconButton.setTemporaryIcon(icon);
+        return this;
+    }
+
+    addButton(int buttonId, Object drawable, boolean isActive, boolean displayFirst, View.OnClickListener onClickListener) {
+		This iconButton = IconButton(taskerKitBar);
+		iconButton.setId(buttonId);
+		MaterialButton button = iconButton.build();
+        if (drawable instanceof Drawable) {
+            iconButton.setIcon(drawable);
+		    iconButton.setColorState(isActive);
+        } else if (drawable instanceof String) {
+            listener() {
+				onSuccess(Drawable result) {
+                    log("Drawable loaded: " + drawable);
+                    iconButton.setIcon(result);
+		            iconButton.setColorState(isActive);
+                    log("Drawable set: " + drawable);
+				}
+
+                onFileNotExist() {
+                    log("File does not exist: " + drawable);
+                }
+				return this;
+			}
+			loadSvgIcon(iconButton.getContext(), drawable, listener());
+        }
+
+		if (!displayFirst) {
+			iconButton.hide();
+		}
+		if (onClickListener != null) {
+			button.setOnClickListener(onClickListener);
+		}
+        iconButton.addToContainer();
+		return button;
+	}
+
+
+    return this;
+}

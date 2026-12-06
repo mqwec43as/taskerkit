@@ -1,0 +1,209 @@
+importCommands("taskerkit.utils");
+
+import bsh.This;
+import java.util.ArrayList;
+import org.json.JSONObject;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+
+This SavedVariablesInfo() {
+    This taskerKit = getTaskerKit();
+    This SavedVariablesManager = taskerKit.SavedVariablesManager;
+    String lodId;
+    List callers = new ArrayList();
+    long time;
+    int taskId;
+    int count;
+    int actionIndex;
+    String taskName;
+    String callerType;
+    List recallList = new ArrayList();
+    boolean hasError;
+    boolean hasMonitor;
+
+    void setLogId(String logId) {
+        super.logId = logId;
+    }
+
+    void setTaskName(String taskName) {
+        super.taskName = taskName;
+    }
+
+    void setCallers(List callers) {
+        super.callers.clear();
+        super.callers.addAll(callers);
+    }
+
+    void setTime(long time) {
+        super.time = time;
+    }
+
+    void setTaskId(int taskId) {
+        super.taskId = taskId;
+    }
+
+    void setCount(int count) {
+        super.count = count;
+    }
+
+    void setActionIndex(int actionIndex) {
+        super.actionIndex = actionIndex;
+    }
+
+    void setCallerType(String callerType) {
+        super.callerType = callerType;
+    }
+
+    void setHasError(boolean hasError) {
+        super.hasError = hasError;
+    }
+
+    void setHasMonitor(boolean hasMonitor) {
+        super.hasMonitor = hasMonitor;
+    }
+
+    void setRecallList(String recallListString) {
+        JSONArray recallArray = new JSONArray(recallListString);
+        super.recallList.clear();
+        for (int i = 0; i < recallArray.length(); i++) {
+            super.recallList.add(recallArray.get(i));
+        }
+    }
+
+    String getFlexibleTaskName() {
+        String name = taskName;
+        if (name == null) {
+            name = "Task " + taskId;
+        }
+        return name;
+    }
+
+    String getSavedName() {
+        String name = getFlexibleTaskName();
+        String shortId = super.logId.substring(logId.lastIndexOf("-") + 1);
+        name += " @" + shortId;
+        return name;
+    }
+
+    boolean isRecalled() {
+        return recallList != null && !recallList.isEmpty();
+    }
+
+    boolean hasError() {
+        return hasError;
+    }
+
+    boolean hasMonitor() {
+        return hasMonitor;
+    }
+
+    Instant getTimeStamp() {
+        if (time == void) {
+            throw new JavaCodeException("No timestamp");
+        }
+        return Instant.ofEpochMilli(time);
+    }
+
+    String getTimeStampFormat(String format) {
+        Instant instant = getTimeStamp();
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format).withZone(ZoneId.systemDefault()); 
+        String formattedString = formatter.format(instant);
+        return formattedString;
+    }
+
+    String getTimeStampFormat() {
+        return getTimeStampFormat("yyyy-MM-dd HH:mm");
+    }
+
+    String getRelativeTimeStamp() {
+        long diff = System.currentTimeMillis() - super.time;
+        long seconds = diff / 1000;
+        long minutes = seconds / 60;
+        long hours = minutes / 60;
+        long days = hours / 24;
+        long months = days / 30;
+        long years = months / 12;
+        if (years > 0) {
+            return years + "y ago";
+        } else if (months > 0) {
+            return months + "m ago";
+        } else if (days > 0) {
+            return days + "d ago";
+        } else if (hours > 0) {
+            return hours + "h ago";
+        } else if (minutes > 0) {
+            return minutes + "m ago";
+        } else if (seconds > 0) {
+            return seconds + "s ago";
+        } else {
+            return "just now";
+        }
+    }
+
+    getCallers() {
+        return super.callers;
+    }
+
+    getCallerType() {
+        if (callerType == null && callers != null && callers.size() > 0) {
+            super.callerType = "other";
+            String firstCaller = callers.get(0);
+            if (!firstCaller.contains("=")) {
+                super.callerType = firstCaller;
+            } else {
+                String[] parts = firstCaller.split("=");
+                super.callerType = parts[0];
+            }
+        }
+        return super.callerType;
+    }
+
+    /*
+     * Get the log based on the log id
+     */
+    List getSavedLog() {
+        List saved = SavedVariablesManager.getSavedVariables(logId);
+        return saved;
+    }
+
+    List setVariablesTo(JavaCodeSceneV2Helper target, int excludedFlags) {
+        return SavedVariablesManager.setVariablesTo(super, target, excludedFlags);
+    }
+
+    List setVariablesTo(JavaCodeSceneV2Helper target) {
+        return SavedVariablesManager.setVariablesTo(super, target);
+    }
+
+    List setVariablesTo(This target, int excludedFlags) {
+        if (target.tasker == void) {
+            throw new JavaCodeException("Invalid target");
+        }
+        return SavedVariablesManager.setVariablesTo(super, target.tasker, excludedFlags );
+    }
+
+    List setVariablesTo(This target) {
+        return SavedVariablesManager.setVariablesTo(super, target.tasker);
+    }
+
+    List setVariablesTo() {
+        This target = this.caller;
+        if (target.tasker == void) {
+            throw new JavaCodeException("Invalid target");
+        }
+        return setVariablesTo(target.tasker);
+    }
+
+    boolean callTask(String taskName, int priority) {
+        return SavedVariablesManager.callTask(logId, taskName, priority);
+    }
+
+    boolean callTask(String taskName) {
+        return SavedVariablesManager.callTask(logId, taskName, 10);
+    }
+
+    return this;
+}

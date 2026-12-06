@@ -1,0 +1,1409 @@
+importCommands("view.material");
+importCommands("view.utils");
+
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import android.accessibilityservice.AccessibilityService;
+import android.app.Activity;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.text.Editable;
+import android.text.Html;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.Filter;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.floatingtoolbar.FloatingToolbarLayout;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
+import com.google.android.material.textview.MaterialTextView;
+import com.joaomgcd.taskerm.action.java.ClassImplementation;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import com.joaomgcd.taskerm.genericaction.ActivityLifecycleEvent;
+import bsh.This;
+import io.reactivex.subjects.CompletableSubject;
+
+
+/* ───────────────────────────────────────────────────────────────
+ * Create list dialog by passing config
+ * Requires Tasker v6.7.8 or higher
+ ─────────────────────────────────────────────────────────────── */
+This ListDialog(This config, This bindTarget) {
+
+	long getTimeout() {
+		return config.timeout == void ? 0 : config.timeout;
+	}
+
+	List getPreSelection() {
+		return config.preSelect == void ? new ArrayList() : config.preSelect;
+	}
+
+	boolean isMultiSelect() {
+		return config.multiSelect == void ? false : config.multiSelect;
+	}
+
+	int getIconSize() {
+		return config.iconSize == void ? 40 : config.iconSize;
+	}
+
+	float getDimAmount() {
+		return config.dimAmount == void ? 0.0f: config.dimAmount;
+	}
+
+	float getMaxWidth() {
+		return config.maxWidth == void ? 0.5f: config.maxWidth;
+	}
+
+	int getDisplayId() {
+		return config.displayId == void ? 0 : config.displayId;
+	}
+
+	boolean isShowingFilter() {
+		return config.showFilter == void ? false : config.showFilter;
+	}
+
+	boolean isUsingHtml() {
+		return config.useHtml == void ? false : config.useHtml;
+	}
+
+	String getDialogTitle() {
+		return config.title == void ? null : config.title;
+	}
+	String getDialogText() {
+		return config.text == void ? null : config.text;
+	}
+
+	boolean isSorting() {
+		return config.sort == void ? false : config.sort;
+	}
+
+	boolean isUsingDarkTheme() {
+		return config.useDarkTheme == void ? true : config.useDarkTheme;
+	}
+
+	boolean isUsingOverlay() {
+		return config.useOverlay == void ? false : config.useOverlay;
+	}
+
+	boolean isUsingAccessibilityOverlay() {
+		return config.useAccessibility == void ? false : config.useAccessibility;
+	}
+
+	boolean isUsingTags() {
+		return config.useTags == void ? false : config.useTags;
+	}
+
+	boolean isUsingMultiTags() {
+		return config.multiTags == void ? false : config.multiTags;
+	}
+
+	// * Requires to remove manually on interaction
+	boolean isRemovedManually() {
+		return config.removeManually == void ? false : config.removeManually;
+	}
+
+	// * Place filter and tags on the bottom of the dialog instead;
+	boolean isUsingBottomFilter() {
+		return config.bottomFilter == void ? false : config.bottomFilter;
+	}
+
+	// * Show details about item list, e.g how many selections or item shown
+	boolean isShowingDetails() {
+		return config.showDetails == void ? false : config.showDetails;
+	}
+	
+	// * itemName used to change item name, default is "items";
+	String getItemName() {
+		return config.itemName == void ? "items" : config.itemName;
+	}
+
+	int getMaxTitle() {
+		return config.maxTitle == void ? 0 : config.maxTitle;
+	}
+
+	int getMaxSubtitle() {
+		return config.maxSubtitle == void ? 0 : config.maxSubtitle;
+	}
+
+	int getPadding() {
+		return config.padding == void ? 16 : config.padding;
+	}
+
+	final This LIST_DIALOG = this;
+	final Map iconCache = new HashMap();
+	This bindedThis;
+	FloatingToolbarLayout root;
+	Activity activity;
+	Context activityContext;
+	Context layoutContext;
+	ArrayList selectedItems = new ArrayList();
+	List filteredList = new ArrayList();
+	ListView listView;
+	TextInputEditText filterInput;
+	TextInputLayout filterWrapper;
+	MaterialToolbar toolbar;
+	MaterialTextView textView;
+	LinearLayout mainContainer;
+	ArrayAdapter adapter;
+	LinearLayout buttonsContainer;
+	MaterialButton cBtn;
+	MaterialButton okButton;
+	LinearLayout detailsContainer;
+	MaterialTextView detailsText;
+	This tm;
+	This monitor;
+	WindowManager windowManager;
+	PackageManager pm;
+	List tagsList;
+	List tagsChips = new ArrayList();
+	ChipGroup tagsGroup;
+	CompletableSubject waitTimeout = CompletableSubject.create();
+
+	WindowManager.LayoutParams params;
+
+	List originalList = config.itemList;
+	if (originalList == null) {
+		originalList = new ArrayList();
+		config.itemList = originalList;
+	}
+
+	boolean hasMethod(String methodName, Class[] classes) {
+		if (classes == null) classes = new Class[] {};
+		return config.namespace.getMethod(methodName, classes) != null;
+	}
+
+	boolean hasSuccess = hasMethod("onSuccess", new Class[] { This.class, This.class });
+	boolean hasSuccessMulti = hasMethod("onSuccess", new Class[] { This.class, ArrayList.class });
+	boolean hasCancel = hasMethod("onCancel", new Class[] { This.class });
+	boolean hasTimeout = hasMethod("onTimeout", new Class[] { This.class });
+	boolean hasAttached = hasMethod("onAttached", new Class[] { This.class });
+	boolean hasDetached = hasMethod("onDetached", new Class[] { This.class });
+	boolean hasCreated = hasMethod("onCreated", new Class[] { This.class });
+	boolean hasDestroyed = hasMethod("onDestroyed", new Class[] { This.class });
+	boolean onStopped = hasMethod("onStopped", new Class[] { This.class });
+	boolean hasTextClick = hasMethod("onTextClick", new Class[] { This.class });
+	boolean hasTitleClick = hasMethod("onTitleClick", new Class[] { This.class });
+	boolean hasError = hasMethod("onError", new Class[] { This.class, Object.class });
+
+	This activityListener() {
+		onCreated(ActivityLifecycleEvent event) {
+			if (hasCreated) config.onCreated(LIST_DIALOG);
+		}
+
+		onDestroyed(ActivityLifecycleEvent event) {
+			if (hasDestroyed) config.onDestroyed(LIST_DIALOG);
+			LIST_DIALOG.filterWrapper = null;
+			LIST_DIALOG.filterInput = null;
+			LIST_DIALOG.toolbar = null;
+			LIST_DIALOG.textView = null;
+			LIST_DIALOG.tagsGroup = null;
+			LIST_DIALOG.detailsContainer = null;
+		}
+
+		// ! Might need to remove later if Tasker allows Activity to not be excluded in recents
+		// Remove when activity is stopped
+		onStopped(ActivityLifecycleEvent event) {
+			if (onStopped) config.onStopped(LIST_DIALOG);
+			event.activity.finish();
+		}
+
+		onError(Throwable error) {
+			if (hasError) config.onError(LIST_DIALOG, error);
+		}
+
+		return this;
+	}
+
+	Context getContext() {
+		return layoutContext;
+	}
+
+	WindowManager getWindowManager() {
+		if (windowManager == null) {
+			windowManager = getContext().getSystemService(Context.WINDOW_SERVICE);
+		}
+		return windowManager;
+	}
+
+	int dp(int dp) {
+		return tm.dp(dp);
+	}
+
+	boolean isActivityContext() {
+		return getContext() instanceof Activity;
+	}
+
+	boolean isAccessibilityContext() {
+		return getContext() instanceof android.accessibilityservice.AccessibilityService;
+	}
+
+	void remove() {
+		if (isActivityContext() && activity != null) {
+			activity.finish();
+		} else if (isUsingOverlay() && isAdded()) {
+			try {
+				getWindowManager().removeView(root);
+			} catch (Exception e) {}
+		}
+
+		if (getTimeout() != 0 && !waitTimeout.hasComplete()) waitTimeout.onComplete();
+	}
+
+	void removeItem(This item) {
+		if (originalList.contains(item)) {
+			originalList.remove(item);
+			updateList();
+		}
+	}
+
+	void setItemList(List items) {
+		if (items == null) {
+			originalList.clear();
+		} else {
+			originalList = items;
+		}
+		updateList();
+		sort();
+		refreshTags();
+	}
+
+	void sort() {
+		if (isSorting()) {
+			originalList.sort(new Comparator() {
+				compare(Object o1, Object o2) {
+					String label1 = o1.title;
+					String label2 = o2.title;
+					return label1.compareToIgnoreCase(label2);
+				}
+			});
+		}
+	}
+
+	void attachStateListener() {
+		View.OnAttachStateChangeListener stateListener = new View.OnAttachStateChangeListener() {
+			onViewAttachedToWindow(View v) {
+				if (isActivityContext()) return;
+				if (hasAttached) config.onAttached(LIST_DIALOG);
+			}
+			onViewDetachedFromWindow(View v) {
+				if (isActivityContext()) return;
+
+				if (!isRemovedManually()) remove();
+				if (hasDetached) config.onDetached(LIST_DIALOG);
+			}
+		};
+
+		if (isActivityContext() && activity != null) {
+			View decorView = activity.getWindow().getDecorView();
+			decorView.addOnAttachStateChangeListener(stateListener);
+		} else {
+			root.addOnAttachStateChangeListener(stateListener);
+		}
+	}
+
+	boolean isIconRecycled(Drawable iconDrawable) {
+		if (iconDrawable == null) return false;
+		if (iconDrawable instanceof BitmapDrawable) {
+			return ((BitmapDrawable) iconDrawable).getBitmap().isRecycled();
+		} else {
+			return false;
+		}
+	}
+
+	/*
+	 * Tags are stored in "tags" as String[] array in itemlist
+	 */
+	List getTagsList() {
+		if (tagsList == null) {
+			tagsList = new ArrayList();
+
+			if (originalList == null || originalList.isEmpty() || !isUsingTags()) return tagsList;
+
+			for (This item: originalList) {
+				if (item.tags != void && item.tags != null) {
+					Object itemTags = item.tags;
+					if (itemTags instanceof String[]) {
+						if (!isUsingMultiTags()) {
+							config.multiTags = itemTags.length > 1;
+						}
+						tagsList.addAll(Arrays.asList(itemTags));
+					}
+				}
+			}
+
+			// Remove duplicates and sort order
+			Set set = new LinkedHashSet(tagsList);
+			tagsList.clear();
+			tagsList.addAll(set);
+			Collections.sort(tagsList, String.CASE_INSENSITIVE_ORDER);
+		}
+		return tagsList;
+	}
+
+	void refreshTags() {
+		tagsList = null;
+		getTagsList();
+		attachChipTags();
+		updateList();
+	}
+
+	/* ───────────────────────────────────────────────────────────────
+	 * Methods to filter and control tags
+	 ─────────────────────────────────────────────────────────────── */
+
+	/*
+	 * Get checked tags from chip list
+	 * The list is written by attachChipTags()
+	 */
+	List getCheckedTags() {
+		List checkedTags = new ArrayList();
+		if (tagsChips == null || tagsChips.isEmpty()) return checkedTags;
+
+		for (Chip chip: tagsChips) {
+			if (chip.isChecked()) checkedTags.add(chip.getText());
+		}
+
+		return checkedTags;
+	}
+
+	// * Check if tags array contains targetTag
+	boolean containsTag(String[] tags, String targetTag) {
+		for (String tag: tags) {
+			if (targetTag.equals(tag)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/*
+	 * Check if item has all checked tags
+	 * All tags means that all checked tags must be present in the item
+	 * For example {"tags": ["tag1", "tag2", "tag3"]} and checkedTags=["tag1", "tag2"]
+	 * will return true
+	 */
+	boolean itemHasTags(This item, List checkedTags, boolean hasAllTags) {
+		if (item == null || checkedTags == null || checkedTags.isEmpty()) {
+			return false;
+		}
+		if (item.tags == void && item.tags == null) {
+			return false;
+		}
+		Object itemTagsObj = item.tags;
+		if (!(itemTagsObj instanceof String[])) {
+			return false;
+		}
+		String[] tags = (String[]) itemTagsObj;
+		if (hasAllTags) {
+			for (String requiredTag: checkedTags) {
+				if (requiredTag == null) {
+					continue;
+				}
+				if (!containsTag(tags, requiredTag)) {
+					return false;
+				}
+			}
+			return true;
+		} else {
+			for (String tag: tags) {
+				if (tag != null && checkedTags.contains(tag)) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	/* 
+	 * Helper method to check if item title or subtitle contains text
+	 * Used by the adapter filter
+	 */
+	boolean itemHasText(This item, String text) {
+		String title = item.title.toLowerCase();
+		String subtitle = item.subtitle != null ? item.subtitle.toLowerCase() : "";
+		return title.contains(text) || subtitle.contains(text);
+	}
+
+	/*
+	 * Update the filtered list
+	 * This method is called when filterInput or tagsChips are changed
+	 */
+	void updateList() {
+		String filterQuery = filterInput != null ? filterInput.getText().toString() : "";
+		adapter.getFilter().filter(filterQuery);
+	}
+
+	/*
+	 * Update the filtered list
+	 * Will be called by Filterable publishResults
+	 */
+	void applyListFilter(List textMatches) {
+		List checkedTags = getCheckedTags();
+		boolean hasCheckedTags = !checkedTags.isEmpty();
+		filteredList.clear();
+		if (!isUsingTags() || !hasCheckedTags) {
+			filteredList.addAll(textMatches);
+		} else {
+			for (This itemMap: textMatches) {
+				if (itemHasTags(itemMap, checkedTags, true)) {
+					filteredList.add(itemMap);
+				}
+			}
+		}
+		updateDetails();
+		notifyChanged();
+	}
+
+	void notifyChanged() {
+		adapter.notifyDataSetChanged();
+	}
+
+	/* ───────────────────────────────────────────────────────────────
+	 * Methods to attach and set views
+	 ─────────────────────────────────────────────────────────────── */
+
+	/*
+	 * Add chip tags if getTagsList() is not empty
+	 */
+	void attachChipTags() {
+		if (tagsGroup == null) {
+			tagsGroup = new ChipGroup(getContext());
+			tagsGroup.setSingleLine(true);
+			int spacing = tm.dp(-4);
+			tagsGroup.setChipSpacingVertical(spacing);
+			tagsGroup.setLayoutParams(new LinearLayout.LayoutParams(
+				LinearLayout.LayoutParams.WRAP_CONTENT,
+				LinearLayout.LayoutParams.WRAP_CONTENT
+			));
+
+			HorizontalScrollView chipScrollView = new HorizontalScrollView(getContext());
+			FrameLayout.LayoutParams scrollParams = new FrameLayout.LayoutParams(
+				FrameLayout.LayoutParams.WRAP_CONTENT,
+				FrameLayout.LayoutParams.MATCH_PARENT
+			);
+			chipScrollView.setLayoutParams(scrollParams);
+			chipScrollView.setHorizontalScrollBarEnabled(false);
+			chipScrollView.addView(tagsGroup);
+
+			mainContainer.addView(chipScrollView);
+		}
+
+		getTagsList();
+		tagsGroup.removeAllViews();
+		tagsChips.clear();
+		if (tagsList.isEmpty()) return;
+
+		tagsGroup.setSingleSelection(!isUsingMultiTags());
+		for (String tag: tagsList) {
+			Chip tagChip = new Chip(getContext());
+			tagChip.setText(tag);
+			tagChip.setCheckable(true);
+			tagChip.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+				onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+					updateList();
+				}
+			});
+			tagsGroup.addView(tagChip);
+			tagsChips.add(tagChip);
+		}
+	}
+
+	/*
+	 * Set title if titleText is not empty
+	 * Will hide toolbar if the title text is empty or null
+	 */
+	void setTitle(String titleText) {
+		if (toolbar == null) {
+			toolbar = new MaterialToolbar(getContext());
+			toolbar.setTitleCentered(true);
+			mainContainer.addView(toolbar);
+			if (hasTitleClick) {
+				toolbar.setOnClickListener(new View.OnClickListener() {
+					onClick(View view) {
+						config.onTitleClick(LIST_DIALOG);
+					}
+				});
+			}
+		}
+
+		if (titleText != null && !titleText.isEmpty()) {
+			toolbar.setTitle(titleText);
+			toolbar.setVisibility(View.VISIBLE);
+		} else {
+			toolbar.setVisibility(View.GONE);
+		}
+	}
+
+	/*
+	 * Set text if subtext is not empty
+	 * Will hide text if subtext is empty or null
+	 */
+	void setText(String subtext) {
+		if (textView == null) {
+			textView = new MaterialTextView(getContext());
+			textView.setTextSize(14);
+			textView.setPadding(0, 0, 0, dp(4));
+			textView.setMaxLines(3);
+			textView.setEllipsize(TextUtils.TruncateAt.END);
+			mainContainer.addView(textView);
+			if (hasTextClick) {
+				textView.setOnClickListener(new View.OnClickListener() {
+					onClick(View view) {
+						config.onTitleClick(LIST_DIALOG);
+					}
+				});
+			}
+		}
+		String text = getDialogText();
+		if (text != null && !text.isEmpty()) {
+			textView.setText(text);
+			textView.setVisibility(View.VISIBLE);
+		} else {
+			textView.setVisibility(View.GONE);
+		}
+	}
+
+	/*
+	 * Show filter input
+	 * See updateList() on how it updates the list based on the filter 
+	 */
+	void showFilterInput(boolean isVisible) {
+		if (filterWrapper == null) {
+			filterWrapper = new TextInputLayout(getContext());
+			filterWrapper.setHint("Search...");
+			filterWrapper.setBoxBackgroundMode(2);
+			mainContainer.addView(filterWrapper);
+			filterWrapper.setEndIconMode(-1);
+			filterWrapper.setEndIconOnClickListener(new View.OnClickListener() {
+				onClick(View view) {
+					InputMethodManager imm = getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+					imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+				}
+			});
+
+			Drawable hideIcon = tm.attr("mw_hardware_keyboard_hide");
+			filterWrapper.setEndIconDrawable(hideIcon);
+
+			filterInput = new TextInputEditText(filterWrapper.getContext());
+			filterWrapper.addView(filterInput);
+			filterInput.addTextChangedListener(new TextWatcher() {
+				beforeTextChanged(CharSequence sequence, int start, int count, int after) {}
+				onTextChanged(CharSequence sequence, int start, int b, int c) {
+					updateList();
+				}
+				afterTextChanged(Editable sequence) {}
+			});
+		}
+
+		if (isVisible) {
+			filterWrapper.setVisibility(View.VISIBLE);
+		} else {
+			filterWrapper.setVisibility(View.GONE);
+		}
+	}
+
+
+	/*
+	 * Attach item click listener
+	 * Long click is only available for single selection
+	 */
+	void attachItemListener() {
+		listView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+			onItemClick(AdapterView p, View v, int pos, long id) {
+				This clicked = filteredList.get(pos);
+				clicked.index = pos;
+				if (isMultiSelect()) {
+					int index = -1;
+					for (int i = 0; i < selectedItems.size(); i++) {
+						if (selectedItems.get(i) == clicked) {
+							index = i;
+							break;
+						}
+					}
+					if (index != -1) selectedItems.remove(index);
+					else selectedItems.add(clicked);
+					adapter.notifyDataSetChanged();
+				} else {
+					if (!isRemovedManually()) remove();
+					clicked.longClick = false;
+					if (hasSuccess) config.onSuccess(LIST_DIALOG, clicked);
+				}
+			}
+		});
+
+		if (!isMultiSelect()) {
+			listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+				onItemLongClick(AdapterView parent, View v, int pos, long id) {
+					if (!isRemovedManually()) remove();
+					This item = filteredList.get(pos);
+					item.index = pos;
+					item.longClick = true;
+					if (hasSuccess) config.onSuccess(LIST_DIALOG, item);
+					return true;
+				}
+			});
+		}
+
+	}
+
+	/*
+	 * Attach details
+	 * Small details like how many selections or items shown, or item shown
+	 */
+	void attachDetails(boolean isVisible) {
+		if (detailsContainer == null) {
+			detailsContainer = new LinearLayout(getContext());
+			LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+			detailsContainer.setLayoutParams(detailsParams);
+			mainContainer.addView(detailsContainer);
+			detailsText = new MaterialTextView(getContext());
+			detailsContainer.addView(detailsText);
+			detailsText.setTextSize(10);
+			detailsText.setTextColor(detailsText.getTextColors().withAlpha(190));
+		}
+
+		if (isVisible) {
+			detailsContainer.setVisibility(View.VISIBLE);
+		} else {
+			detailsContainer.setVisibility(View.GONE);
+		}
+	}
+
+	void setDetailsText(String text) {
+		if (detailsText != null) {
+			detailsText.setText(text);
+		}
+	}
+
+	void hideDetailsText() {
+		if (detailsContainer != null) {
+			detailsContainer.setVisibility(View.GONE);
+		}
+	}
+
+	void unhideDetailsText() {
+		if (detailsContainer != null) {
+			detailsContainer.setVisibility(View.VISIBLE);
+		}
+	}
+
+	void updateDetails() {
+
+		if (!isShowingDetails()) {
+			return;
+		}
+
+		if (detailsContainer == null) {
+			return;
+		}
+
+		long totalItem = filteredList.size();
+		long originalSize = originalList.size();
+		long selectedSize = selectedItems.size();
+		String itemName = getItemName();
+		String text;
+		if (isMultiSelect() && selectedSize > 0) {
+			text = selectedSize + " / " + originalSize + " selected " + itemName;
+		} else {
+			if (originalSize == totalItem) {
+				text = totalItem + " " + itemName;
+			} else if (totalItem > 0) {
+				text = totalItem + " / " + originalSize + " " + itemName;
+			} else if (totalItem == 0) {
+				text = "No " + itemName;
+			} else {
+				text = "Unknown";
+			}
+		}
+		setDetailsText(text);
+	}
+
+
+	/*
+	 * Create the layout from the context passed from show()
+	 */
+	void createLayout(Context layoutContext) {
+		super.layoutContext = layoutContext;
+
+		if (isActivityContext()) {
+			activity = (Activity) layoutContext;
+			monitor = SimpleActivityMonitor(getContext(), activityListener());
+		}
+
+		if (!isActivityContext() && getDisplayId() != 0) {
+			DisplayManager dm = getContext().getSystemService(Context.DISPLAY_SERVICE);
+			if (dm != null) {
+				Display targetDisplay = dm.getDisplay(getDisplayId());
+				if (targetDisplay != null) {
+					layoutContext = getContext().createDisplayContext(targetDisplay);
+					super.layoutContext = layoutContext;
+				}
+			}
+		}
+
+		pm = getContext().getPackageManager();
+
+		DisplayMetrics metrics = getContext().getResources().getDisplayMetrics();
+		int screenW = metrics.widthPixels;
+		int screenH = metrics.heightPixels;
+		int dialogWidth = WindowManager.LayoutParams.MATCH_PARENT;
+
+		if (screenW > screenH) {
+			dialogWidth = (int)(screenW * getMaxWidth());
+			if (dialogWidth > screenW) {
+				dialogWidth = WindowManager.LayoutParams.MATCH_PARENT;
+			}
+		}
+		
+		float dimAmount = getDimAmount();
+
+		if (isActivityContext()) {
+			Window window = getContext().getWindow();
+			window.requestFeature(Window.FEATURE_NO_TITLE);
+			window.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT);
+			window.setBackgroundDrawableResource(android.R.color.transparent);
+			window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+			window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS |
+				WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+
+			params = window.getAttributes();
+			params.gravity = Gravity.BOTTOM;
+
+			if (dimAmount != 0.0f) {
+				window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+				params.dimAmount = dimAmount;
+			}
+
+			window.setAttributes(params);
+		} else {
+			getWindowManager();
+			int overlayType = isAccessibilityContext() ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY : WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+
+			int flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+				WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH |
+				WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+
+			if (!isShowingFilter()) flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+
+			params = new WindowManager.LayoutParams(
+				dialogWidth,
+				WindowManager.LayoutParams.WRAP_CONTENT,
+				overlayType,
+				flags,
+				android.graphics.PixelFormat.TRANSLUCENT
+			);
+			params.gravity = Gravity.BOTTOM;
+			if (dimAmount != 0.0f) {
+				params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+				params.dimAmount = dimAmount;
+			}
+		}
+
+		tm = ThemeManager(getContext());
+		if (isUsingDarkTheme()) tm.setThemeDark();
+		else tm.setThemeLight();
+
+		root = new FloatingToolbarLayout(getContext());
+		root.setBackgroundColor(Color.TRANSPARENT);
+
+		mainContainer = new LinearLayout(getContext());
+		mainContainer.setOrientation(LinearLayout.VERTICAL);
+
+		LinearLayout.LayoutParams mainLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+		mainLp.gravity = Gravity.BOTTOM;
+		mainContainer.setLayoutParams(mainLp);
+		int pad = dp(getPadding());
+		mainContainer.setPadding(pad, pad, pad, pad);
+
+		GradientDrawable shape = new GradientDrawable();
+		shape.setCornerRadius(dp(28));
+		shape.setColor((int) tm.color("colorSurfaceContainerHigh"));
+		mainContainer.setBackground(shape);
+		mainContainer.setClipToOutline(true);
+
+		setTitle(getDialogTitle());
+		setText(getDialogText());
+
+		listView = new ListView(getContext());
+		if (isUsingBottomFilter()) {
+			mainContainer.addView(listView);
+			attachChipTags();
+			showFilterInput(isShowingFilter());
+			attachDetails(isShowingDetails());
+		} else {
+			attachDetails(isShowingDetails());
+			showFilterInput(isShowingFilter());
+			attachChipTags();
+			mainContainer.addView(listView);
+		}
+
+		listView.setDivider(null);
+		listView.setDividerHeight(0);
+
+		LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+		listView.setLayoutParams(listLp);
+
+		filteredList = new ArrayList(originalList);
+
+		List preSelect = getPreSelection();
+		if (isMultiSelect() && !preSelect.isEmpty()) {
+			for (int i = 0; i < originalList.size(); i++) {
+				This item = originalList.get(i);
+				for (int j = 0; j < preSelect.size(); j++) {
+					This pre = preSelect.get(j);
+
+					boolean hasTitle = item.title != null;
+					boolean hasSubtitle = item.subtitle != null;
+					boolean isTitleMatch = item.title.equals(pre.title);
+					boolean isSubtitleMatch;
+
+					if (hasSubtitle) isSubtitleMatch = item.subtitle.equals(pre.subtitle);
+					if (!isTitleMatch && !isSubtitleMatch) continue;
+
+					boolean isMatch;
+
+					if (hasTitle && hasSubtitle && isTitleMatch && isSubtitleMatch) {
+						isMatch = true;
+					} else if (hasTitle && !hasSubtitle && isTitleMatch) {
+						isMatch = true;
+					}
+
+					if (!selectedItems.contains(item) && isMatch) {
+						selectedItems.add(item);
+						break;
+					}
+				}
+			}
+		}
+
+		// jump through target space
+		validateItem(This item) {
+			item.maxTitle = getMaxTitle();
+			item.maxSubtitle = getMaxSubtitle();
+			// * setNameSpace changes to the space of item, all variables and methods changed and available afterwards
+			setNameSpace(item.namespace);
+
+			boolean hasMethod(String methodName, Class[] classes) {
+				if (classes == null) classes = new Class[] {};
+				return super.namespace.getMethod(methodName, classes) != null;
+			}
+
+			boolean isValidated = isValidated == void ? true : isValidated;
+			String title = title == void ? null : title;
+			String subtitle = subtitle == void ? null : subtitle;
+			Drawable icon = icon == void ? null : icon;
+			String iconPath = iconPath == void ? null : iconPath;
+			String type = type == void ? null : type;
+			String iconSymbol = iconSymbol == void ? null : iconSymbol;
+
+			boolean isLoadingIcon = isLoadingIcon == void ? false : isLoadingIcon;
+			boolean longClick = longClick == void ? false : longClick;
+			boolean useHtmlTitle = useHtmlTitle == void ? false : useHtmlTitle;
+			boolean useHtmlSubtitle = useHtmlSubtitle == void ? false : useHtmlSubtitle;
+
+			boolean hasTitle() {
+				return title != null && title.length() > 0;
+			}
+
+			boolean hasSubtitle() {
+				return subtitle != null && subtitle.length() > 0;
+			}
+
+			boolean hasIcon() {
+				return icon != null;
+			}
+
+			boolean hasIconPath() {
+				return iconPath != null && iconPath.length() > 0;
+			}
+
+			boolean hasIconSymbol() {
+				return iconSymbol != null && iconSymbol.length() > 0;
+			}
+
+			boolean hasTags() {
+				return tags != void && tags != null && tags.length() > 0;
+			}
+
+			boolean hasGetIcon() {
+				return hasMethod("getIcon", new Class[] { Context.class });
+			}
+
+			void inValidate() {
+				isValidated = false;
+			}
+
+			String getSubtitle() {
+				if (maxSubtitle > 0) {
+					if (subtitle.length() > maxSubtitle) {
+						return subtitle.substring(0, maxSubtitle) + "...";
+					} else {
+						return subtitle;
+					}
+				} else {
+					return subtitle;
+				}
+			}
+
+			String getTitle() {
+				if (maxTitle > 0) {
+					if (title.length() > maxTitle) {
+						return title.substring(0, maxTitle) + "...";
+					} else {
+						return title;
+					}
+				} else {
+					return title;
+				}
+			}
+
+			boolean isUsingHtmlTile() {
+				return useHtmlTitle;
+			}
+
+			boolean isUsingHtmlSubtitle() {
+				return useHtmlSubtitle;
+			}
+
+			Spanned fromHtml(String html) {
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+					return Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY);
+				} else {
+					return Html.fromHtml(html);
+				}
+			}
+
+			Spanned getTitleSpanned() {
+				if (maxTitle > 0) {
+					if (title.length() > maxTitle) {
+						return fromHtml(title.substring(0, maxTitle) + "...");
+					} else {
+						return fromHtml(title);
+					}
+				} else {
+					return fromHtml(title);
+				}
+			}
+
+			Spanned getSubtitleSpanned() {
+				if (maxSubtitle > 0) {
+					if (subtitle.length() > maxSubtitle) {
+						return fromHtml(subtitle.substring(0, maxSubtitle) + "...");
+					} else {
+						return fromHtml(subtitle);
+					}
+				} else {
+					return fromHtml(subtitle);
+				}
+			}
+
+			void reset() {
+				super.title = null;
+				super.subtitle = null;
+				super.icon = null;
+				super.type = null;
+				inValidate();
+			}
+
+			boolean isLongClick() {
+				return longClick;
+			}
+			return this;
+		}
+
+		Filter listFilter = tasker.implementClass(Filter.class, new ClassImplementation() {
+			run(Callable superCaller, String methodName, Object[] args) {
+				switch (methodName) {
+					case "performFiltering":
+						Filter.FilterResults results = new Filter.FilterResults();
+						CharSequence constraint = args[0];
+						String filterQuery = constraint == null ? "" : constraint.toString().toLowerCase();
+						List matches = new ArrayList();
+						if (filterQuery.isEmpty()) {
+							matches.addAll(originalList);
+						} else {
+							for (This itemMap: originalList) {
+								if (itemHasText(itemMap, filterQuery)) {
+									matches.add(itemMap);
+								}
+							}
+						}
+						results.values = matches;
+						results.count = matches.size();
+						return results;
+					case "publishResults":
+						Filter.FilterResults results = args[1];
+						applyListFilter(results.values);
+						return null;
+					default:
+						return superCaller.call();
+				}
+			}
+		});
+
+		ClassImplementation adapterHandler = new ClassImplementation() {
+			run(Callable superCaller, String methodName, Object[] args) {
+				switch (methodName) {
+					case "getCount":
+						return filteredList.size();
+					case "getItem":
+						return filteredList.get(args[0]);
+					case "getItemId":
+						return (args[0]).longValue();
+					case "getFilter":
+						return listFilter;
+					case "getView": {
+						int pos = args[0];
+						View adapterView = args[1];
+						This item = filteredList.get(pos);
+
+						if (item.isValidated == void) {
+							validateItem(item);
+						} else if (!item.isValidated) {
+							validateItem(item);
+						}
+
+						LinearLayout row;
+						ImageView iconView;
+						TextView titleTextView, subtitleTextView;
+
+						if (adapterView == null) {
+							row = new LinearLayout(getContext());
+							row.setOrientation(0);
+							row.setGravity(Gravity.CENTER_VERTICAL);
+							row.setPadding(dp(0), dp(12), dp(0), dp(12));
+
+							iconView = new ImageView(getContext());
+							int iconSize = dp(getIconSize());
+							iconView.setLayoutParams(new LinearLayout.LayoutParams(iconSize, iconSize));
+							iconView.setPadding(0, 0, dp(16), 0);
+							row.addView(iconView);
+
+							LinearLayout itemLayout = new LinearLayout(getContext());
+							itemLayout.setOrientation(1);
+							itemLayout.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+
+							titleTextView = new MaterialTextView(getContext());
+							titleTextView.setTextSize(16);
+							if (item.hasSubtitle()) {
+								Typeface currentTypeface = titleTextView.getTypeface();
+								titleTextView.setTypeface(Typeface.create(currentTypeface, 600, false));
+							}
+							titleTextView.setEllipsize(TextUtils.TruncateAt.END);
+							itemLayout.addView(titleTextView);
+
+							subtitleTextView = new MaterialTextView(getContext());
+							subtitleTextView.setTextSize(14);
+							subtitleTextView.setTextColor(subtitleTextView.getTextColors().withAlpha(190));
+							itemLayout.addView(subtitleTextView);
+							row.addView(itemLayout);
+
+							if (isMultiSelect()) {
+								CheckBox checkBox = new CheckBox(getContext());
+								checkBox.setFocusable(false);
+								checkBox.setClickable(false);
+								row.addView(checkBox);
+							}
+						} else {
+							row = (LinearLayout) adapterView;
+							iconView = (ImageView) row.getChildAt(0);
+							LinearLayout itemLayout = (LinearLayout) row.getChildAt(1);
+							titleTextView = (TextView) itemLayout.getChildAt(0);
+							subtitleTextView = (TextView) itemLayout.getChildAt(1);
+						}
+
+						if (item == void) {
+							return row;
+						}
+
+						iconView.setTag(item);
+						if (item.hasTitle()) {
+							if (isUsingHtml() && item.isUsingHtmlTile()) {
+								titleTextView.setText(item.getTitleSpanned());
+							} else {
+								titleTextView.setText(item.getTitle());
+							}
+							titleTextView.setVisibility(View.VISIBLE);
+						} else {
+							titleTextView.setVisibility(View.GONE);
+							titleTextView.setText("");
+						}
+						if (item.hasSubtitle()) {
+							if (isUsingHtml() && item.isUsingHtmlSubtitle()) {
+								subtitleTextView.setText(item.getSubtitleSpanned());
+							} else {
+								subtitleTextView.setText(item.getSubtitle());
+							}
+							subtitleTextView.setVisibility(View.VISIBLE);
+						} else {
+							subtitleTextView.setVisibility(View.GONE);
+							subtitleTextView.setText("");
+						}
+
+						if (isMultiSelect()) {
+							CheckBox checkBox = (CheckBox) row.getChildAt(row.getChildCount() - 1);
+							boolean found = false;
+							for (int k = 0; k < selectedItems.size(); k++) {
+								if (selectedItems.get(k).equals(item)) {
+									found = true;
+									break;
+								}
+							}
+							checkBox.setChecked(found);
+						}
+
+						if (item.hasIcon()) {
+							try {
+								if (isIconRecycled(item.icon)) {
+									item.icon == null;
+									iconView.setVisibility(View.GONE);
+								} else {
+									iconView.setImageDrawable(item.icon);
+									iconView.setVisibility(View.VISIBLE);
+								}
+							} catch (Exception e) {
+								iconView.setVisibility(View.GONE);
+							}
+						} else if (item.hasIconSymbol()) {
+							item.icon = tm.icon(item.iconSymbol, tm.color("colorPrimary"));
+							iconView.setImageDrawable(item.icon);
+							iconView.setVisibility(View.VISIBLE);
+						} else if (item.hasGetIcon()) {
+							iconView.setVisibility(View.VISIBLE);
+							if (!item.isLoadingIcon) {
+								try {
+									item.isLoadingIcon = true;
+									try {
+										final Drawable loadedIcon = icon.getIcon(getContext());
+										if (loadedIcon != null) {
+											item.icon = loadedIcon;
+											if (iconView.getTag() == item) {
+												iconView.setImageDrawable(loadedIcon);
+												iconView.setVisibility(View.VISIBLE);
+											}
+										}
+									} catch (Exception e) {
+										/* Ignore icon retrieval errors */
+									} finally {
+										item.isLoadingIcon = false;
+									}
+								} catch (e) {
+									log("#ListDialog: " + e.getMessage());
+									item.isLoadingIcon = false;
+								}
+							}
+						} else if (item.hasIconPath()) {
+							listener() {
+								onSuccess(Drawable result) {
+									if (iconView.getTag() != item) return;
+									result.setColorFilter(tm.color("colorPrimary"), PorterDuff.Mode.SRC_IN);
+									iconView.setImageDrawable(result);
+									item.icon = result;
+								}
+								return this;
+							}
+							loadSvgIcon(getContext(), item.iconPath, listener());
+						} else if ("app".equals(item.type) && item.hasSubtTitle()) {
+							iconView.setVisibility(View.VISIBLE);
+							Drawable drawable = iconCache.get(item.subtTitle);
+							if (drawable == null) {
+								try {
+									drawable = pm.getApplicationIcon(item.subtTitle);
+									iconCache.put(item.subtTitle, drawable);
+								} catch (Exception e) {}
+							}
+							iconView.setImageDrawable(drawable);
+						} else {
+							iconView.setVisibility(View.GONE);
+						}
+						return row;
+					}
+				}
+				return superCaller.call();
+			}
+		};
+
+		adapter = tasker.implementClass(
+			ArrayAdapter.class,
+			adapterHandler,
+			new Class[] { Context.class, int.class, List.class },
+			new Object[] { getContext(), android.R.layout.simple_list_item_1, new ArrayList() }
+		);
+		listView.setAdapter(adapter);
+
+		buttonsContainer = new LinearLayout(getContext());
+		buttonsContainer.setOrientation(0);
+		buttonsContainer.setGravity(Gravity.END);
+		buttonsContainer.setPadding(0, dp(8), 0, 0);
+		mainContainer.addView(buttonsContainer);
+
+		cBtn = new MaterialButton(getContext());
+		cBtn.setText("CANCEL");
+		cBtn.setOnClickListener(new View.OnClickListener() {
+			onClick(View v) {
+				if (hasCancel) config.onCancel(LIST_DIALOG);
+				remove();
+			}
+		});
+
+		buttonsContainer.addView(cBtn);
+		if (isMultiSelect()) {
+			okButton = new MaterialButton(getContext());
+			LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-2, -2);
+			ol.leftMargin = dp(12);
+			okButton.setLayoutParams(ol);
+			okButton.setText("OK");
+			okButton.setOnClickListener(new View.OnClickListener() {
+				onClick(View v) {
+					if (!isRemovedManually()) remove();
+					if (hasSuccessMulti) config.onSuccess(LIST_DIALOG, selectedItems);
+				}
+			});
+			buttonsContainer.addView(okButton);
+		}
+
+		attachItemListener();
+		attachStateListener();
+		updateDetails();
+
+		root.addView(mainContainer);
+		if (isActivityContext()) {
+			activity.setContentView(root);
+		} else {
+			getWindowManager().addView(root, params);
+		}
+	}
+
+	void show() {
+		if (!isAdded()) {
+			if (!isUsingOverlay()) {
+				tasker.doWithActivity(new java.util.function.Consumer() {
+					accept(Activity activity) {
+						createLayout(activity);
+					}
+				});
+			} else {
+				if (isUsingAccessibilityOverlay()) {
+					AccessibilityService a11yService = tasker.getAccessibilityService();
+					if (a11yService == null) {
+						throw new JavaCodeException("Accessibility Service is not running.");
+					}
+					createLayout(a11yService);
+				} else {
+					createLayout(context);
+				}
+			}
+
+			int timeout = getTimeout();
+			if (timeout != 0) {
+				boolean isSuccess = waitTimeout.blockingAwait(timeout, TimeUnit.MILLISECONDS);
+				if (hasTimeout && !isSuccess) config.onTimeout(LIST_DIALOG);
+				remove();
+				return isSuccess;
+			}
+		}
+	}
+
+	void post(Runnable postMe) {
+		if (isActivityContext()) {
+			getContext().runOnUiThread(postMe);
+		} else {
+			root.post(postMe);
+		}
+	}
+
+	void toggle() {
+		if (!isShowing()) show();
+		else remove();
+	}
+
+	boolean isAdded() {
+		if (root == null) return false;
+		return root.getParent() != null && root.isAttachedToWindow();
+	}
+
+	boolean isHidden() {
+		if (root == null) return false;
+		return root.getVisibility() == View.GONE && isAdded();
+	}
+
+	boolean isShowing() {
+		if (root == null) return false;
+		return root.getVisibility() == View.VISIBLE && isAdded();
+	}
+
+	boolean isRemoved() {
+		if (root == null) return false;
+		return !isAdded();
+	}
+
+	void hide() {
+		if (isUsingOverlay()) {
+			if (isShowing()) root.setVisibility(View.GONE);
+		} else {
+			throw new JavaCodeException("Dialog is not created as overlay.");
+		}
+	}
+
+	void unhide() {
+		if (isUsingOverlay()) {
+			if (isAdded()) root.setVisibility(View.VISIBLE);
+		} else {
+			throw new JavaCodeException("Dialog is not created as overlay.");
+		}
+	}
+
+	void bind() {
+		bindedThis = this.caller;
+		bind(bindedThis, super.namespace);
+	}
+
+	void bind(This target) {
+		bind(target, super.namespace);
+	}
+
+	if (bindTarget != null) bind(bindTarget);
+	sort();
+
+	return this;
+
+}
+
+This ListDialog(This config) {
+	return ListDialog(config, null);
+}

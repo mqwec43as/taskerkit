@@ -1,0 +1,12 @@
+importCommands("view");
+
+import bsh.This;
+
+This KitUpdater() {
+    This updateManager = UpdateManager();
+    updateManager.bind();
+    setRepoUrl("https://github.com/mqwec43as/taskerkit");
+    setMinimumVersion(5455, "Doesn't support checking if java object is set and getting material symbol.");
+    addRelativeFile("taskerkit.zip");
+    return this;
+}

@@ -1,0 +1,190 @@
+import bsh.This;
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.os.Build;
+import android.text.TextUtils;
+import androidx.core.app.NotificationManagerCompat;
+
+KitInfo() {
+	final This taskerKit = getTaskerKit();
+	final String ASSIST_BAR_TITLE = "TaskerKit: Assist Bar";
+	final String STRUCTURE_TITLE = "TaskerKit: Structure Overlay";
+	final String LOG_MARKER_VARIABLE = "taskerkit_queue_exist";
+
+	final int HAS_NO_ID = 0;
+	final int HANDLE_BUTTON = 1 << 0;
+	final int ACTIONS_GROUP_BUTTON = 1 << 1;
+	final int OMNI_BUTTON = 1 << 2;
+	final int SETTING_BUTTON = 1 << 3;
+	final int CLOSE_BUTTON = 1 << 4;
+	final int LIVE_BUTTON = 1 << 5;
+	final int CLOSE_LIVE_BUTTON = 1 << 6;
+
+	final String HANDLE_ICON = "local_library;fill:1;weight:400";
+	final String OMNI_ICON = "label;weight:400";
+	final String CLOSE_ICON = "close";
+	final String LOCK_ICON = "lock";
+	final String UNLOCK_ICON = "lock_open";
+	final String LIVE_ICON = "auto_stories;weight:400";
+	final String CLOSE_LIVE_ICON = "stop_circle";
+
+	final int CHIP_EVALUATE_ID = 10001;
+	final int CHIP_USE_LIVE_ID = 10002;
+	final int CHIP_VAR_SOURCE_ID = 10003;
+	final int CHIP_NEXT_ID = 10004;
+	final int CHIP_VAR_DIALOG_ID = 10005;
+	final int CHIP_CLOSE_KEYBOARD_ID = 10006;
+
+	final String CHIP_EVALUATE_ICON = "code";
+	final String CHIP_USE_LIVE_ICON = "stop_circle";
+	final String CHIP_VAR_SOURCE_ICON = "symbol:book_5";
+	final String CHIP_NEXT_ICON = "skip_next";
+	final String CHIP_VAR_DIALOG_ICON = "label";
+	final String CHIP_CLOSE_KEYBOARD_ICON = "keyboard_hide";
+
+	final String CHIP_EVALUATE_TEXT = "Eval";
+	final String CHIP_USE_LIVE_TEXT = "Use Live";
+	final String CHIP_VAR_SOURCE_TEXT = "Reference";
+	final String CHIP_NEXT_TEXT = "Next";
+	final String CHIP_VAR_DIALOG_TEXT = "Vars";
+	final String CHIP_CLOSE_KEYBOARD_TEXT = "Close Keyboard";
+
+	final Object[][] EDITOR_CHIPS = {
+		{
+			CHIP_EVALUATE_ID,
+			CHIP_EVALUATE_TEXT,
+			CHIP_EVALUATE_ICON,
+			true
+		},
+		{
+			CHIP_USE_LIVE_ID,
+			CHIP_USE_LIVE_TEXT,
+			CHIP_USE_LIVE_ICON,
+			true,
+		},
+		{
+			CHIP_VAR_SOURCE_ID,
+			CHIP_VAR_SOURCE_TEXT,
+			CHIP_VAR_SOURCE_ICON,
+			false
+		},
+		{
+			CHIP_NEXT_ID,
+			CHIP_NEXT_TEXT,
+			CHIP_NEXT_ICON,
+			false
+		},
+		{
+			CHIP_VAR_DIALOG_ID,
+			CHIP_VAR_DIALOG_TEXT,
+			CHIP_VAR_DIALOG_ICON,
+			false
+		},
+		{
+			CHIP_CLOSE_KEYBOARD_ID,
+			CHIP_CLOSE_KEYBOARD_TEXT,
+			CHIP_CLOSE_KEYBOARD_ICON,
+			false
+		}
+	};
+
+	final String LOG_TOGGLE_JAVA_VARIABLE = "kitLog";
+	final String KEY_GLOBAL_LOGGING = "globalLogging";
+	final String STRUCTURE_FILE_PATH = taskerKit.ENV_PATH + "/taskerkit/data/structure.json";
+	final String KEY_UPDATE_PRERELEASE = "updatePreRelease";
+
+	// Layout constants
+	Layout() {
+		final int TYPE_NONE = 0;
+		final int TYPE_ASSIST_BAR = 1 << 0;
+		final int TYPE_SETTINGS = 1 << 1;
+		final int TYPE_TASKER_EDITOR = 1 << 2;
+		final int TYPE_ACTIONS_GROUP_DIALOGS = 1 << 3;
+		final int TYPE_TASK_SAVED_VARIABLES = 1 << 4;
+
+		// Besides TYPE_NONE and TYPE_ASSIST_BAR
+		final int TYPE_ALL_ASSIST = TYPE_SETTINGS | TYPE_TASKER_EDITOR | TYPE_ACTIONS_GROUP_DIALOGS | TYPE_TASK_SAVED_VARIABLES;
+		final int TYPE_ALL_WINDOWS = TYPE_ALL_ASSIST & ~TYPE_ASSIST_BAR;
+		return this;
+	}
+
+	LogInfo() {
+		final int TYPE_DEFAULT = 0;
+		final int TYPE_LIVE = 1;
+		return this;
+	}
+
+	TaskerActivity() {
+		final String MACRO_EDIT_COMPONENT = "net.dinglisch.android.taskerm.MacroEdit";
+		final String ACTION_EDIT_COMPONENT = "net.dinglisch.android.taskerm.ActionEdit";
+		final String MAIN_COMPONENT = "net.dinglisch.android.taskerm.Main";
+		final String EVENT_EDIT_COMPONENT = "net.dinglisch.android.taskerm.EventEdit";
+
+		boolean isMacroEdit(This info) {
+			return MACRO_EDIT_COMPONENT.equals(info.className);
+		}
+
+		boolean isActionEdit(This info) {
+			return ACTION_EDIT_COMPONENT.equals(info.className);
+		}
+
+		boolean isMain(This info) {
+			return MAIN_COMPONENT.equals(info.className);
+		}
+
+		boolean isCommandEvent(This info) {
+			if (!EVENT_EDIT_COMPONENT.equals(info.className)) {
+				return false;
+			}
+
+			int size = info.getTexts().size();
+			String lastText = info.texts.get(size - 1);
+			String last2ndText = info.texts.get(size - 2);
+			return lastText.equals("Command") || last2ndText.equals("Command");
+		}
+
+		return this;
+	}
+
+	This Layout = Layout();
+	This LogInfo = LogInfo();
+	This TaskerActivity = TaskerActivity();
+
+	int taskerVersion() {
+		PackageManager pm = context.getPackageManager();
+		PackageInfo pInfo = pm.getPackageInfo(context.getPackageName(), 0);
+		return pInfo.versionCode;
+	}
+
+	void checkIfSupported() {
+		if (taskerVersion() <= 5455) {
+			throw new Exception("Tasker version is not supported.");
+		}
+	}
+
+	boolean isNotificationCategoryEnabled(String channelId) {
+		if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+			return false;
+		}
+
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !TextUtils.isEmpty(channelId)) {
+			NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+			if (manager != null) {
+				NotificationChannel channel = manager.getNotificationChannel(channelId);
+				if (channel != null) {
+					return channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+				}
+			}
+		}
+		return false;
+	}
+
+
+
+	return this;
+}

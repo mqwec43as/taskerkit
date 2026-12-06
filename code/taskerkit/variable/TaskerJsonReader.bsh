@@ -1,0 +1,191 @@
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+import java.util.Iterator;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.HashMap;
+
+TaskerJsonReader() {
+	int RETURN_STRING = 0;
+	int RETURN_THIS = 1;
+	int RETURN_VALUE = 2;
+
+	int mode = RETURN_STRING;
+
+	/*───────────────────────────────────────────────────────────────
+	  read(String jsonStr)
+	  **Parse JSON String to Paths Map**
+	  Parses a JSON string (either Object or Array) and returns a Map 
+	  containing its values mapped by their loose paths and short keys.
+	 
+	  Arguments:
+	   - jsonStr → The raw JSON string to parse.
+	 
+	  Returns:
+	   - Map containing the extracted values based on 'mode'.
+	  ───────────────────────────────────────────────────────────────*/
+	Map read(String jsonStr) {
+		Map map = new HashMap();
+		try {
+			Object root = new JSONTokener(jsonStr).nextValue();
+			String rootParentKey = "";
+			if (root instanceof JSONArray) {
+				rootParentKey = "=::=";
+			}
+			getTaskerJsonPathsInternal(root, "", map, rootParentKey);
+		} catch (JSONException e) {
+			e.printStackTrace();
+		}
+		return map;
+	}
+
+	Object FinalThisValue(Object val) {
+		Object value = val;
+
+		Object getValue() {
+			return value;
+		}
+
+		boolean isArray() {
+			return value instanceof JSONArray;
+		}
+
+		boolean isObject() {
+			return value instanceof JSONObject;
+		}
+
+		boolean isValue() {
+			return !isArray() && !isObject();
+		}
+		
+		int getCount() {
+			if (isArray()) {
+				return ((JSONArray) value).length();
+			} else if (isObject()) {
+				return ((JSONObject) value).length();
+			}
+			return 0;
+		}
+
+		return this;
+	}
+
+	setMode(int mode) {
+		super.mode = mode;
+	}
+
+	Object formatValue(Object value) {
+		if (mode == RETURN_VALUE) {
+			return value;
+		} else if (mode == RETURN_THIS) {
+			return FinalThisValue(value);
+		} else {
+			/* RETURN_STRING mode */
+			try {
+				if (value instanceof JSONObject) {
+					return ((JSONObject) value).toString(2);
+				} else if (value instanceof JSONArray) {
+					return ((JSONArray) value).toString(2);
+				} else {
+					return String.valueOf(value);
+				}
+			} catch (JSONException e) {
+				return String.valueOf(value);
+			}
+		}
+	}
+
+	void getTaskerJsonPathsInternal(Object jsonNode, String currentPath, Map map, String parentKey) {
+		try {
+			if (jsonNode instanceof JSONObject) {
+				JSONObject obj = (JSONObject) jsonNode;
+				Iterator keys = obj.keys();
+
+				while (keys.hasNext()) {
+					String key = keys.next();
+					Object value = obj.get(key);
+					String newPath = currentPath.isEmpty() ? key : currentPath + "." + key;
+
+					/* Clean up the loose path to remove array indices and trailing/leading dots */
+					String loosePath = newPath.replaceAll("\\[\\d+\\]", "");
+					if (loosePath.startsWith(".")) {
+						loosePath = loosePath.substring(1);
+					}
+
+					Object finalValue = formatValue(value);
+
+					if (value instanceof JSONObject) {
+						getTaskerJsonPathsInternal(value, newPath, map, key);
+					} else if (value instanceof JSONArray) {
+						getTaskerJsonPathsInternal(value, newPath, map, key);
+					}
+
+					List looseList = (List) map.get(loosePath);
+					if (looseList == null) {
+						looseList = new ArrayList();
+						map.put(loosePath, looseList);
+					}
+					looseList.add(finalValue);
+
+					/* Prevent adding duplicates if the loose path is exactly the same as the short key */
+					if (!key.equals(loosePath)) {
+						List shortList = (List) map.get(key);
+						if (shortList == null) {
+							shortList = new ArrayList();
+							map.put(key, shortList);
+						}
+						shortList.add(finalValue);
+					}
+				}
+			} else if (jsonNode instanceof JSONArray) {
+				JSONArray arr = (JSONArray) jsonNode;
+				for (int i = 0; i < arr.length(); i++) {
+					Object value = arr.get(i);
+					String newPath = currentPath + "[" + i + "]";
+
+					/* Clean up the loose path to remove array indices and trailing/leading dots */
+					String loosePath = newPath.replaceAll("\\[\\d+\\]", "");
+					if (loosePath.startsWith(".")) {
+						loosePath = loosePath.substring(1);
+					}
+					/* If the array is at the root, map it to the special root identifier */
+					if (loosePath.isEmpty()) {
+						loosePath = "=::=";
+					}
+
+					Object finalValue = formatValue(value);
+
+					if (value instanceof JSONObject) {
+						getTaskerJsonPathsInternal(value, newPath, map, parentKey);
+					} else if (value instanceof JSONArray) {
+						getTaskerJsonPathsInternal(value, newPath, map, parentKey);
+					}
+
+					List looseList = (List) map.get(loosePath);
+					if (looseList == null) {
+						looseList = new ArrayList();
+						map.put(loosePath, looseList);
+					}
+					looseList.add(finalValue);
+
+					/* Use parentKey as the reference for array indices, preventing duplicates */
+					if (!parentKey.equals(loosePath)) {
+						List shortList = (List) map.get(parentKey);
+						if (shortList == null) {
+							shortList = new ArrayList();
+							map.put(parentKey, shortList);
+						}
+						shortList.add(finalValue);
+					}
+				}
+			}
+		} catch (JSONException e) {
+			e.printStackTrace();
+		}
+	}
+
+	return this;
+}

@@ -1,0 +1,129 @@
+importCommands("taskerkit.utils");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+
+import bsh.This;
+import android.database.Cursor;
+import android.net.Uri;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
+
+TaskDialog() {
+    final This DIALOG = this;
+	List tasks = new ArrayList();
+    Uri taskUri = Uri.parse("content://net.dinglisch.android.tasker/tasks");
+    This listener;
+    This taskerKit = getTaskerKit();
+    taskerKit.addView(this);
+
+    isTasksChanged() {
+        Cursor cursor = context.getContentResolver().query(taskUri, null, null, null, "name ASC");
+        if (cursor != null) {
+            int cursorSize = cursor.getCount();
+            if (cursorSize != tasks.size()) {
+                return true;
+            }
+            cursor.close();
+        }
+        return false;
+    }
+
+	getTaskerTasks() {
+		Cursor cursor = context.getContentResolver().query(taskUri, null, null, null, "name ASC");
+		if (cursor != null) {
+            int cursorSize = cursor.getCount();
+            if (cursorSize == 0) {
+                cursor.close();
+                return tasks;
+            }
+
+            int nameColumn = cursor.getColumnIndex("name");
+			int projectColumn = cursor.getColumnIndex("project_name");
+
+            if (tasks.isEmpty() && cursorSize != tasks.size()) {
+                while (cursor.moveToNext()) {
+                    Task() {    
+                        String taskName = cursor.getString(nameColumn);
+                        String projectName = cursor.getString(projectColumn);
+                        String title = taskName;
+                        String subtitle = projectName;
+                        String[] tags = {projectName};
+                        return this;
+                    }
+                    tasks.add(Task());
+                }
+                cursor.close();
+            } else {
+                cursor.close();
+            }
+		}
+		return tasks;
+	}
+
+
+    setListener(This listener) {
+        
+        hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            if (listener != null) {
+                return listener.namespace.getMethod(methodName, classes) != null;
+            }
+            return false;
+        }
+        
+        if (!hasMethod("onTaskSelected", new Class[] {This.class, This.class, boolean.class})) {
+            throw new Exception("Listener must implement onTaskSelected(This listDialog, This task, boolean longClick)");
+        }
+
+        if (!hasMethod("onCancel", new Class[] {This.class})) {
+            throw new Exception("Listener must implement onCancel(This listDialog)");
+        }
+
+        super.listener = listener;
+
+        return super;
+    }
+
+    dialogConfig() {
+        String title = "Tasks";
+        List itemList = getTaskerTasks();
+        String text = "Select a task";
+        boolean showFilter = true;
+        boolean useTags = true;
+        boolean removeManually = true;
+        boolean sort = true;
+        boolean bottomFilter = true;
+        boolean showDetails = true;
+        float dimAmount = 0.5f;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+        String itemName = "tasks";
+
+        onSuccess(This listDialog, This item) {
+            if (listener != null) {
+                listener.onTaskSelected(DIALOG, item, item.longClick);
+            }
+        }
+
+        onCancel(This listDialog) {
+            if (listener != null) {
+                listener.onCancel(DIALOG);
+            }
+        }
+
+        onDestroyed(This listDialog) {
+			taskerKit.removeView(DIALOG);
+		}
+
+        onError(This dialog, Object error) {
+            log(error.getMessage(), "ERROR", DIALOG);
+        }
+
+        return this;
+    }
+
+    This config = dialogConfig();
+    This listDialog = ListDialog(config, this);
+    return this;
+}

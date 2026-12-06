@@ -1,0 +1,333 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.task");
+
+import android.view.View;
+import com.google.android.material.appbar.MaterialToolbar;
+import android.widget.CompoundButton;
+import android.content.Context;
+import bsh.This;
+import android.view.HapticFeedbackConstants;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+
+/* 
+ * Monitor Editor
+ */
+TaskVariableMonitorEditor() {
+
+	final This EDITOR = this;
+	This taskerKit = getTaskerKit();
+	This TaskResultManager = taskerKit.TaskResultManager;
+	This TaskVariableMonitor = taskerKit.TaskVariableMonitor;
+	taskerKit.addView(this);
+
+	final int SOURCE_DIALOG_ID = 1002;
+	final int PATTERN_ID = 1003;
+	final int PATTERN_MODE_ID = 10001;
+	final int TRIGGER_ID = 1005;
+	final int DEFAULT_MODE = 0;
+	final int REGEX_MODE = 1;
+
+	This tm;
+	float maxWidth = 0.5f;
+	This sourceDialog;
+	This modeDialog;
+	This sourceInput;
+	This patternInput;
+    This patternModeInput;
+	This triggerSwitch;
+	int mode = DEFAULT_MODE;
+    int taskId;
+	This initialMonitored;
+	This monitorEditorListener;
+	
+	List viewList = new ArrayList();
+
+    void setTask(int taskId) {
+        super.taskId = taskId;
+    }
+
+	void setInitialMonitored(This monitored) {
+		super.initialMonitored = monitored;
+		super.taskId = monitored.taskId;
+	}
+
+	void openSourceDialog() {
+		if (sourceInput != null) {
+			sourceInput.openPresetDialog();
+		}
+	}
+
+    void openVarDialog(This savedVarsInfo) {
+		onVariableSelected(This dialog, This clickVar, boolean longClick) {
+            if (!longClick) {
+                sourceInput.setText(clickVar.name);
+                dialog.remove();
+			    sourceDialog.remove();
+            } else {
+                patternInput.setText(clickVar.value);
+                showToast("Set value to pattern field");
+            }
+		}
+
+		onCancel(This dialog) {
+			dialog.remove();
+		}
+        This varDialog = VariablesDialog(savedVarsInfo);
+		varDialog.setListener(this);
+        varDialog.show();
+    }
+
+	This sourceListener() {
+		onSavedVariablesSelected(This dialog, This savedVarsInfo, boolean longClick) {
+            openVarDialog(savedVarsInfo);
+		}
+
+		onCancel(This dialog) {
+			dialog.remove();
+		}
+
+		return this;
+	}
+
+	void setMode(int mode) {
+		super.mode = mode;
+		if (patternModeInput != null) {
+			switch (mode) {
+				case DEFAULT_MODE:
+					patternModeInput.setText("Default");
+					break;
+				case REGEX_MODE:
+					patternModeInput.setText("Regex");
+					break;
+			}
+		}
+	}
+
+	This modeListener() {
+		onSuccess(This dialog, This item) {
+			setMode(item.mode);
+			dialog.remove();
+		}
+		return this;
+	}
+
+	This ModeDialog() {
+		This modeListener = modeListener();
+		final This MODE_DIALOG = this; 
+		taskerKit.addView(MODE_DIALOG);
+		dialogConfig() {
+			String title = "Mode";
+			List itemList = new ArrayList();
+			boolean sort = true;
+			float dimAmount = 0.5f;
+        	boolean useDarkTheme = taskerKit.useDarkTheme;
+
+			Mode(String title, String subtitle, int mode) {
+				return this;
+			}
+			itemList.add(Mode("Default", "Variable contains text", TaskVariableMonitor.SIMPLE_MODE));
+			itemList.add(Mode("Regex", "Match regex pattern", TaskVariableMonitor.REGEX_MODE));
+
+			onSuccess(This dialog, This item) {
+				modeListener.onSuccess(dialog, item);
+			}
+
+			onCancel(This dialog) {
+				dialog.remove();
+			}
+
+			onDestroyed(This dialog) {
+				taskerKit.removeView(MODE_DIALOG);
+			}
+
+			onError(This dialog, Object error) {
+				log(error.getMessage(), "ERROR", MODE_DIALOG);
+			}
+			
+			return this;
+		}
+		This config = dialogConfig();
+		This dialog = ListDialog(config, this);
+		return this;
+	}
+
+	boolean isSourceChanged() {
+		if (sourceDialog != null) {
+			if (sourceDialog.hasChanged()) {
+				return true;
+			}
+		} else {
+			return true;
+		}
+	}
+
+	void updateSourceDialog() {
+        if (taskId == 0) {
+            return;
+        }
+		sourceDialog = TaskSavedVariablesDialog(taskId);
+		sourceDialog.setListener(sourceListener());
+		if (sourceInput != null) {
+			sourceInput.setPresetDialog(sourceDialog);
+		}
+	}
+
+	void refreshSource() {
+		if (isSourceChanged()) {
+			updateSourceDialog();
+		}
+	}
+
+	void setupDialogs() {
+		updateSourceDialog();
+		modeDialog = ModeDialog();
+	}
+
+	void addInputFields() {
+		// id, hintText, startIcon, presetDialog
+		Object[][] formats = new Object[][] {
+			{
+				String.class,
+				SOURCE_DIALOG_ID,
+				"Variable name",
+				"local_library;fill:1;weight:100",
+				sourceDialog,
+				"sourceInput",
+                "label"
+			},
+			{
+				String.class,
+				PATTERN_ID,
+				"Pattern",
+				"settings_slow_motion;weight:200",
+				sourceDialog,
+				"patternInput",
+                "label"
+			},
+			{
+				String.class,
+				PATTERN_MODE_ID,
+				"Macthing mode",
+				"timer;weight:200",
+				modeDialog,
+				"patternModeInput"
+			},
+			{
+				boolean.class,
+				TRIGGER_ID,
+				"Use to trigger log",
+				"triggerSwitch"
+			}
+		};
+
+		for (Object[] format: formats) {
+			Class clazz = format[0];
+			switch(clazz) {
+				case boolean.class:
+					This switchField = SwitchField(getContext());
+					switchField.setId(format[1]);
+					switchField.setText(format[2]);
+					EDITOR.namespace.setVariable(format[3], switchField, false);
+					viewList.add(switchField.materialSwitch);
+					break;
+				default:
+					This inputField = InputField(getContext());
+					int id = format[1];
+					inputField.editText.setId(id);
+					inputField.setHint(format[2]);
+					inputField.setStartMaterialIcon(format[3]);
+					inputField.setPresetDialog(format[4]);
+					inputField.setInputType(format[0]);
+					if (format.length > 6) {
+						inputField.setEndMaterialIcon(format[6]);
+						inputField.editText.setOnClickListener(null);
+						inputField.setEditable(true);
+					}
+					
+					EDITOR.namespace.setVariable(format[5], inputField, false);
+					viewList.add(inputField.inputLayout);
+					break;
+			}
+		}
+
+	}
+
+	This setMonitorEditorListener(This listener) {
+
+		if (listener.namespace.getMethod("onMonitorSave", new Class[] { This.class }) == null) {
+			throw new Exception("Listener must implement onMonitorSave(This monitored)");
+		}
+
+		super.monitorEditorListener = listener;
+
+	}
+
+	This config() {
+		boolean isScrollable = true;
+		int spacing = 8;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+		List getViews(This sheet, Context context) {
+			EDITOR.tm = sheet.tm;
+			viewList.clear();
+			toolbar = new MaterialToolbar(getContext());
+			toolbar.setTitle("Monitor Variable");
+			toolbar.setTitleCentered(true);
+			viewList.add(toolbar);
+
+			setupDialogs();
+			addInputFields();
+
+			if (initialMonitored != null) {
+				sourceInput.setText(initialMonitored.name);
+				patternInput.setText(initialMonitored.valuePattern);
+				triggerSwitch.setChecked(initialMonitored.isTrigger());
+				setMode(initialMonitored.mode);
+			} else {
+				setMode(mode);
+			}
+
+			return viewList;
+		}
+
+        onPositive(This sheet) {
+            String pattern = patternInput.getText();
+            String name = sourceInput.getText();
+            if (name.isEmpty()) {
+                showToast("Variable name can't be empty");
+                return;
+            }
+            if (pattern.isEmpty()) {
+                showToast("Pattern can't be empty");
+                return;
+            }
+			if (initialMonitored != null) {
+				initialMonitored.delete();
+			}
+            This monitored = taskerKit.TaskVariableMonitor.MonitoredVariable(EDITOR.taskId, name, pattern, EDITOR.mode);
+			monitored.setAsTrigger(triggerSwitch.isChecked());
+			monitored.save();
+            sheet.remove();
+			if (monitorEditorListener != null) {
+				monitorEditorListener.onMonitorSave(monitored);
+			}
+        }
+
+        onNegative(This sheet) {
+            sheet.remove();
+        }
+		return this;
+	}
+
+    void load() {
+        This config = config();
+        This sheetMenu = SheetMenu(config, EDITOR);
+    }
+
+	return this;
+}

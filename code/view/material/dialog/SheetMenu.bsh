@@ -1,0 +1,615 @@
+importCommands("view.material");
+importCommands("view.utils");
+
+import android.app.Activity;
+import android.content.Context;
+import android.accessibilityservice.AccessibilityService;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.TranslateAnimation;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.view.MotionEvent;
+import android.view.ContextThemeWrapper;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import bsh.This;
+import io.reactivex.subjects.CompletableSubject;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import com.joaomgcd.taskerm.genericaction.ActivityLifecycleEvent;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonGroup;
+import com.google.android.material.floatingtoolbar.FloatingToolbarLayout;
+
+/*───────────────────────────────────────────────────────────────
+SheetMenu Component
+**Displays a Material 3 Bottom Sheet**
+Uses the same state management logic as ListDialog for show, remove, etc.
+───────────────────────────────────────────────────────────────*/
+This SheetMenu(This config, This bindTarget) {
+
+	final This SHEET = this;
+	Activity activity;
+	Context layoutContext;
+	LinearLayout container;
+	LinearLayout sheetMenu;
+	FloatingToolbarLayout root;
+	RelativeLayout dragHandle;
+	RelativeLayout headerLayout;
+	Window activityWindow;
+	WindowManager windowManager;
+	WindowManager.LayoutParams overlayParams;
+	Handler mainHandler;
+	This bindedThis;
+
+	CompletableSubject waitTimeout = CompletableSubject.create();
+	This monitor;
+	This tm;
+	List viewList = null;
+
+	boolean hasMethod(String methodName, Class[] classes) {
+		if (classes == null) classes = new Class[] {};
+		return config.namespace.getMethod(methodName, classes) != null;
+	}
+
+
+	boolean hasPositive = hasMethod("onPositive", new Class[] { This.class });
+	boolean hasNegative = hasMethod("onNegative", new Class[] { This.class });
+	boolean hasTimeout = hasMethod("onTimeout", new Class[] { This.class });
+	boolean hasAttached = hasMethod("onAttached", new Class[] { This.class });
+	boolean hasDetached = hasMethod("onDetached", new Class[] { This.class });
+	boolean hasDestroyed = hasMethod("onDestroyed", new Class[] { This.class });
+	boolean hasCreated = hasMethod("onCreated", new Class[] { This.class });
+	boolean hasGetViews = hasMethod("getViews", new Class[] { This.class, Context.class });
+	boolean hasStopped = hasMethod("onStopped", new Class[] { This.class });
+	boolean hasError = hasMethod("onError", new Class[] { This.class, Object.class });
+
+	long getTimeout() {
+		return config.timeout == void ? 0 : config.timeout;
+	}
+
+	int getSpacing() {
+		return config.spacing == void ? 0 : config.spacing;
+	}
+
+	boolean isScrollable() {
+		return config.isScrollable == void ? false : config.isScrollable;
+	}
+
+	boolean isRemoveManually() {
+		return config.removeManually == void ? false : config.removeManually;
+	}
+
+	boolean isUsingHandle() {
+		return config.useHandle == void ? false : config.useHandle;
+	}
+
+	boolean isUsingAnimation() {
+		return config.useAnimation == void ? false : config.useAnimation;
+	}
+
+	boolean isUsingDarkTheme() {
+		return config.useDarkTheme == void ? true : config.useDarkTheme;
+	}
+
+	boolean isUsingOverlay() {
+		return config.useOverlay == void ? false : config.useOverlay;
+	}
+
+	boolean isUsingAccessibilityOverlay() {
+		return config.useAccessibility == void ? false : config.useAccessibility;
+	}
+
+	Context getContext() {
+		return layoutContext;
+	}
+
+	WindowManager getWindowManager() {
+		if (windowManager == null) {
+			windowManager = getContext().getSystemService(Context.WINDOW_SERVICE);
+		}
+		return windowManager;
+	}
+
+	Handler getHandler() {
+		if (mainHandler == null) {
+			mainHandler = new Handler(Looper.getMainLooper());
+		}
+		return mainHandler;
+	}
+
+	float getDimAmount() {
+		return config.dimAmount == void ? 0.5f : config.dimAmount;
+	}
+
+	void post(Runnable postMe) {
+		if (isActivityContext()) {
+			activity.runOnUiThread(postMe);
+		} else {
+			getHandler().post(postMe);
+		}
+	}
+
+	boolean isActivityContext() {
+		return getContext() instanceof Activity;
+	}
+
+	boolean isAccessibilityContext() {
+		return getContext() instanceof AccessibilityService;
+	}
+
+	boolean getAnimationDuration() {
+		return config.animationDuration == void ? 200 : config.animationDuration;
+	}
+
+	String getPositiveButtonName() {
+		return config.positiveButton == void ? "Save" : config.positiveButton;
+	}
+
+	String getNegativeButtonName() {
+		return config.negativeButton == void ? "Cancel" : config.negativeButton;
+	}
+
+	public View getSpacingView(int height) {
+		View spacer = new View(getContext());
+		LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height);
+		spacer.setLayoutParams(params);
+		return spacer;
+	}
+
+	public void addSpacing() {
+		int spacerHeight = dp(getSpacing());
+		View spacer = getSpacingView(spacerHeight);
+		container.addView(spacer);
+	}
+	
+
+	int dp(int value) {
+		if (getContext() == null) return value;
+		return (int)(value * getContext().getResources().getDisplayMetrics().density);
+	}
+
+	This activityListener() {
+		onCreated(ActivityLifecycleEvent event) {
+			if (hasCreated) config.onCreated(SHEET);
+		}
+
+		onDestroyed(ActivityLifecycleEvent event) {
+			if (hasDestroyed) config.onDestroyed(SHEET);
+			SHEET.container = null;
+			SHEET.sheetMenu = null;
+			SHEET.root = null;
+			SHEET.dragHandle = null;
+			SHEET.headerLayout = null;
+		}
+
+		onStopped(ActivityLifecycleEvent event) {
+			event.activity.finish();
+			if (hasStopped) config.onStopped(SHEET);
+		}
+
+		onError(Throwable error) {
+			if (hasError) config.onError(SHEET, error);
+		}
+
+		return this;
+	}
+
+	void addDragHandle() {
+		/* Drag Handle */
+		if (!isUsingHandle()) return;
+
+		int PILL_WIDTH = dp(48);
+		int PILL_HEIGHT = dp(8);
+		int PILL_COLOR = 0x4DFFFFFF;
+		int DRAG_HANDLE_HEIGHT = dp(24);
+
+		dragHandle.setLayoutParams(new LinearLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			DRAG_HANDLE_HEIGHT
+		));
+
+		View visualPill = new View(getContext());
+		RelativeLayout.LayoutParams pillParams = new RelativeLayout.LayoutParams(PILL_WIDTH, PILL_HEIGHT);
+		pillParams.addRule(RelativeLayout.CENTER_IN_PARENT);
+		visualPill.setLayoutParams(pillParams);
+
+		GradientDrawable pillBg = new GradientDrawable();
+		pillBg.setColor(PILL_COLOR);
+		pillBg.setCornerRadius(PILL_HEIGHT / 2);
+		visualPill.setBackground(pillBg);
+		dragHandle.addView(visualPill);
+
+		dragHandle.setOnTouchListener(new View.OnTouchListener() {
+			float initialY;
+			int initialWinHeight;
+
+			onTouch(View v, MotionEvent event) {
+				int action = event.getAction();
+
+				if (action == MotionEvent.ACTION_DOWN) {
+					initialY = event.getRawY();
+					if (isActivityContext()) {
+						initialWinHeight = activityWindow.getAttributes().height;
+					} else {
+						initialWinHeight = overlayParams.height;
+					}
+					if (initialWinHeight <= 0) {
+						initialWinHeight = sheetMenu.getHeight();
+					}
+					return true;
+				}
+
+				if (action == MotionEvent.ACTION_MOVE) {
+					float deltaY = event.getRawY() - initialY;
+					int newHeight = (int)(initialWinHeight - deltaY);
+
+					if (newHeight > (screenHeight * 0.2) && newHeight < (screenHeight * 0.99)) {
+						if (isActivityContext()) {
+							WindowManager.LayoutParams params = activityWindow.getAttributes();
+							params.height = newHeight;
+							activityWindow.setAttributes(params);
+						} else {
+							overlayParams.height = newHeight;
+							getWindowManager().updateViewLayout(sheetMenu, overlayParams);
+						}
+					}
+					return true;
+				}
+				return true;
+			}
+		});
+
+		sheetMenu.addView(dragHandle);
+
+	}
+
+	void addHeader() {
+		
+		int SNACKBAR_HEADER_PADDING = dp(8);
+		headerLayout = new RelativeLayout(getContext());
+		headerLayout.setPadding(SNACKBAR_HEADER_PADDING, SNACKBAR_HEADER_PADDING, SNACKBAR_HEADER_PADDING, SNACKBAR_HEADER_PADDING);
+
+		if (hasNegative) {
+			ContextThemeWrapper negativeButtonContext = tm.wrapper("Widget.Material3.Button.OutlinedButton");
+			TextView negativeButton = new MaterialButton(negativeButtonContext);
+			negativeButton.setText(getNegativeButtonName());
+			negativeButton.setTextColor(tm.color("colorPrimary"));
+			negativeButton.setBackgroundColor(Color.TRANSPARENT);
+
+			RelativeLayout.LayoutParams negativeParams = new RelativeLayout.LayoutParams(
+				ViewGroup.LayoutParams.WRAP_CONTENT,
+				ViewGroup.LayoutParams.WRAP_CONTENT
+			);
+			negativeParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+			negativeButton.setLayoutParams(negativeParams);
+
+			negativeButton.setOnClickListener(new View.OnClickListener() {
+				onClick(View v) {
+					if (hasNegative) config.onNegative(SHEET);
+					if (isRemoveManually()) remove();
+				}
+			});
+			headerLayout.addView(negativeButton);
+		}
+
+		if (hasPositive) {
+			ContextThemeWrapper positiveButtonContext = tm.wrapper("Widget.Material3.Button");
+			MaterialButton positiveButton = new MaterialButton(positiveButtonContext);
+			positiveButton.setText(getPositiveButtonName());
+
+			RelativeLayout.LayoutParams positiveParams = new RelativeLayout.LayoutParams(
+				ViewGroup.LayoutParams.WRAP_CONTENT,
+				ViewGroup.LayoutParams.WRAP_CONTENT
+			);
+			positiveParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+			positiveButton.setLayoutParams(positiveParams);
+
+			positiveButton.setOnClickListener(new View.OnClickListener() {
+				onClick(View v) {
+					config.onPositive(SHEET);
+					if (isRemoveManually()) remove();
+				}
+			});
+			headerLayout.addView(positiveButton);
+		}
+		if (hasPositive || hasNegative) sheetMenu.addView(headerLayout);
+	}
+
+	This addButtons(List viewList, Object[][] buttonConfigs) {
+		Map buttons = new HashMap(); 
+		ContextThemeWrapper wrapper;
+		
+		getWrapper() {
+			if (wrapper == null) wrapper = tm.wrapper("Widget.Material3.Button.TextButton");
+			return wrapper;
+		}
+
+		getButton(String text) {
+			return buttons.get(text);
+		}
+
+		MaterialButtonGroup buttonContainer = new MaterialButtonGroup(getWrapper());
+		buttonContainer.setOrientation(LinearLayout.HORIZONTAL);
+		buttonContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+
+		LinearLayout.LayoutParams groupContainerParams = new LinearLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			ViewGroup.LayoutParams.WRAP_CONTENT
+		);
+		groupContainerParams.gravity = Gravity.CENTER_HORIZONTAL;
+		buttonContainer.setLayoutParams(groupContainerParams);
+		viewList.add(buttonContainer);
+
+		LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			ViewGroup.LayoutParams.MATCH_PARENT
+		);
+
+		for (Object[] config: buttonConfigs) {
+			MaterialButton button = new MaterialButton(getWrapper());
+			button.setId(config[0]);
+			button.setText(config[1]);
+			button.setOnClickListener(config[2]);
+			buttonContainer.addView(button);
+			buttons.put(config[0], button);
+		}
+
+		return this;
+
+	}
+
+	void layout(Context ctx) {
+		layoutContext = ctx;
+		activity = isActivityContext() ? (Activity) ctx : null;
+		tm = ThemeManager(getContext());
+		if (isUsingDarkTheme()) tm.setThemeDark();
+		else tm.setThemeLight();
+
+		if (isActivityContext()) {
+			monitor = SimpleActivityMonitor(activity, activityListener());
+		}
+
+		int SNACKBAR_RADIUS = dp(32);
+		int SNACKBAR_PADDING = dp(4);
+
+		int screenHeight = getContext().getResources().getDisplayMetrics().heightPixels;
+		if (isActivityContext()) {
+			activityWindow = activity.getWindow();
+			activityWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+
+			WindowManager.LayoutParams winParams = activityWindow.getAttributes();
+			winParams.width = WindowManager.LayoutParams.MATCH_PARENT;
+			winParams.gravity = Gravity.BOTTOM;
+
+			activityWindow.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS |
+				WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+
+			winParams.dimAmount = getDimAmount();
+			activityWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+			activityWindow.setAttributes(winParams);
+		} else {
+			getWindowManager();
+			int overlayType = isAccessibilityContext()
+				? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+				: WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+			overlayParams = new WindowManager.LayoutParams(
+				WindowManager.LayoutParams.MATCH_PARENT,
+				WindowManager.LayoutParams.WRAP_CONTENT,
+				overlayType,
+				WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+				WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH |
+				WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED |
+				WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
+				WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+				android.graphics.PixelFormat.TRANSLUCENT
+			);
+			overlayParams.gravity = Gravity.BOTTOM;
+			overlayParams.dimAmount = getDimAmount();
+		}
+
+		sheetMenu = new LinearLayout(getContext());
+		sheetMenu.setLayoutParams(new LinearLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			isScrollable() ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT
+		));
+		sheetMenu.setOrientation(LinearLayout.VERTICAL);
+		sheetMenu.setPadding(SNACKBAR_PADDING, SNACKBAR_PADDING, SNACKBAR_PADDING, 0);
+
+		GradientDrawable sheetBg = new GradientDrawable();
+		sheetBg.setColor(tm.color("colorSurfaceContainer"));
+		sheetBg.setCornerRadii(new float[] { SNACKBAR_RADIUS, SNACKBAR_RADIUS, SNACKBAR_RADIUS, SNACKBAR_RADIUS, 0, 0, 0, 0 });
+		sheetMenu.setBackground(sheetBg);
+
+		addDragHandle();
+		addHeader();
+
+		/* Root container */
+		root = new FloatingToolbarLayout(getContext());
+		root.setLayoutParams(new LinearLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			isScrollable() ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT,
+			isScrollable() ? 1.0f : 0.0f
+		));
+		sheetMenu.addView(root);
+
+		container = new LinearLayout(getContext());
+		container.setOrientation(LinearLayout.VERTICAL);
+		container.setLayoutParams(new ViewGroup.LayoutParams(-1, -2));
+
+		/* SAFE add views */
+		if (hasGetViews) {
+			viewList = config.getViews(SHEET, getContext());
+			if (viewList != null) {
+				for (int i = 0; i < viewList.size(); i++) {
+					Object item = viewList.get(i);
+
+					if (item == null || item == void) continue;
+					if (!(item instanceof View)) continue;
+
+					if (item.getLayoutParams() == null) {
+						item.setLayoutParams(new LinearLayout.LayoutParams(
+							ViewGroup.LayoutParams.MATCH_PARENT,
+							ViewGroup.LayoutParams.WRAP_CONTENT
+						));
+					}
+
+					// Add only it doesn't have a parent
+					if (item.getParent() == null) {
+						container.addView(item);
+						if (getSpacing() > 0 && i < viewList.size() - 1) addSpacing();
+					}
+				}
+			}
+		};
+
+		if (isScrollable()) {
+			ScrollView contentScroll = new ScrollView(getContext());
+			contentScroll.setLayoutParams(new LinearLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT,
+				ViewGroup.LayoutParams.MATCH_PARENT
+			));
+			contentScroll.setContentDescription("ScrollContainer");
+			contentScroll.setFillViewport(true);
+			contentScroll.setVerticalScrollBarEnabled(false);
+			contentScroll.addView(container);
+			root.addView(contentScroll);
+		} else {
+			root.addView(container);
+		}
+
+		/* Animation */
+		if (isUsingAnimation()) {
+			TranslateAnimation slideUp = new TranslateAnimation(0, 0, screenHeight, 0);
+			slideUp.setDuration(getAnimationDuration());
+			slideUp.setInterpolator(new DecelerateInterpolator());
+			sheetMenu.startAnimation(slideUp);
+		}
+
+		View.OnAttachStateChangeListener stateListener = new View.OnAttachStateChangeListener() {
+			onViewAttachedToWindow(View v) {
+				if (isActivityContext()) return;
+				if (hasAttached) config.onAttached(SHEET);
+			}
+			onViewDetachedFromWindow(View v) {
+				if (isActivityContext()) return;
+				remove();
+				if (hasDetached) config.onDetached(SHEET);
+			}
+		};
+
+		if (isActivityContext()) {
+			activity.getWindow().getDecorView().addOnAttachStateChangeListener(stateListener);
+			activity.setContentView(sheetMenu);
+		} else {
+			root.addOnAttachStateChangeListener(stateListener);
+			getWindowManager().addView(sheetMenu, overlayParams);
+		}
+	}
+
+
+	void remove() {
+		if (isActivityContext() && activity != null) {
+			activity.finish();
+		} else if (isAdded()) {
+			getWindowManager().removeView(sheetMenu);
+		}
+		if (getTimeout() != 0 && !waitTimeout.hasComplete()) {
+			waitTimeout.onComplete();
+		}
+	}
+
+	void show(boolean useOverlay) {
+		if (!isAdded()) {
+			if (!useOverlay) {
+				tasker.doWithActivity(new java.util.function.Consumer() {
+					accept(Object act) {
+						layout((Activity) act);
+						if (hasAttached) config.onAttached(SHEET);
+					}
+				});
+			} else {
+				if (isUsingAccessibilityOverlay()) {
+					AccessibilityService accessibilityService = tasker.getAccessibilityService();
+					if (accessibilityService == null) {
+						throw new JavaCodeException("Accessibility Service is not running.");
+					}
+					layout(accessibilityService);
+				} else {
+					layout(context);
+				}
+			}
+
+			long timeout = getTimeout();
+			if (timeout != 0) {
+				boolean isSuccess = waitTimeout.blockingAwait(timeout, TimeUnit.MILLISECONDS);
+				if (hasTimeout && !isSuccess) config.onTimeout();
+				remove();
+				return isSuccess;
+			}
+		}
+	}
+
+	void show() {
+		show(isUsingOverlay());
+	}
+
+	void toggle(boolean useOverlay) {
+		if (!isShowing()) show(useOverlay);
+		else remove();
+	}
+
+	void toggle() {
+		toggle(isUsingOverlay());
+	}
+
+	boolean isAdded() {
+		if (root == null) return false;
+		return root.getParent() != null && root.isAttachedToWindow();
+	}
+
+	boolean isHidden() {
+		if (root == null) return false;
+		return root.getVisibility() == View.GONE && isAdded();
+	}
+
+	boolean isShowing() {
+		if (root == null) return false;
+		return root.getVisibility() == View.VISIBLE && isAdded();
+	}
+
+	boolean isRemoved() {
+		if (root == null) return false;
+		return !isAdded();
+	}
+
+	void bind() {
+		bindedThis = this.caller;
+		bind(bindedThis, super.namespace);
+	}
+
+	void bind(This target) {
+		bind(target, super.namespace);
+	}
+
+	if (bindTarget != null) bind(bindTarget);
+
+	return this;
+}
+
+This SheetMenu(This config) {
+	return SheetMenu(config, null);
+}

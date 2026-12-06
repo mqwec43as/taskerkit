@@ -1,0 +1,38 @@
+import bsh.This;
+import java.util.regex.Pattern;
+import android.view.accessibility.AccessibilityWindowInfo;
+
+This A11yConfig() {
+    final This TOP = this;
+    int filterWindowType = 0;
+    int displayId = 0;
+    Pattern filterPackageName;
+    int scrollMaximumTries;
+    long scrollDelay = 100;
+    boolean scrollAgainWhenFailed = true;
+    long scrollDelay = 100;
+    boolean scrollAgainWhenFailed = true;
+    long waitNodesTimeout = 5000;
+    long stepDelay = 0;
+    boolean findFirstForRecursive = false;
+
+    refresh() {
+        filterWindowType = 0;
+        displayId = 0;
+        filterPackageName = null;
+    }
+
+    hasWindowFilter() {
+        return filterWindowType != 0;
+    }
+
+    setPackageNamePattern(String pattern) {
+        filterPackageName = pattern == null && pattern.isEmpty() ? null : Pattern.compile(pattern);
+    }
+
+    hasPackageNamePattern() {
+        return filterPackageName != null;
+    }
+
+    return this;
+}

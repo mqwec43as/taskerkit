@@ -1,0 +1,168 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.task");
+
+import bsh.This;
+
+RecallSourceDialog(This taskInfo) {
+
+    final This DIALOG = this;
+    This taskerKit = getTaskerKit();
+    taskerKit.addView(DIALOG);
+    This KitDatabase = taskerKit.KitDatabase;
+    List menuItems = new ArrayList();
+
+    This savedVarsDialog;
+    This listener;
+
+    openTaskVariables(boolean useThisTask) {
+		savedListener() {
+			onSavedVariablesSelected(This listDialog, This savedVarsInfo, boolean longClick) {
+                DIALOG.remove();
+                listDialog.remove();
+                This selectedOption = RecallOption();
+                selectedOption.setTask(taskInfo);
+                selectedOption.setRecallSource(savedVarsInfo);
+                if (listener != null) {
+                    listener.onRecallSourceSelected(DIALOG, selectedOption);
+                }
+			}
+			onCancel(This listDialog) {
+				listDialog.remove();
+			}
+			return this;
+		}
+        int taskId = -1; 
+        if (useThisTask) {
+            taskId = taskInfo.id;
+        }
+		savedVarsDialog = TaskSavedVariablesDialog(taskId);
+		savedVarsDialog.setListener(savedListener());
+		savedVarsDialog.toggle();
+	}
+
+    /* 
+     * Inherits SaveVariablesInfo vars and method;
+     */
+    RecallOption(This savedLogInfo) {
+        
+        isDefault() {
+            return savedLogInfo == null;
+        }
+        
+        getRecallText() {
+            if (isDefault()) {
+                return "Default";
+            } else {
+                return savedLogInfo.getSavedName();
+            }
+        }
+        
+        if (savedLogInfo != null) bind(this, savedLogInfo.namespace);
+        return this;
+    }
+
+    Object[][] menus = new Object[][] {
+        {
+            "Default",
+            "Recall the latest saved variables",
+            new Runnable() {
+                run() {
+                    showToast("Recalling variables at first action");
+                    DIALOG.remove();
+                    if (listener != null) {
+                        This defaulOption = RecallOption();
+                        defaulOption.setTask(taskInfo);
+                        defaulOption.useDefaultSource();
+                        listener.onRecallSourceSelected(DIALOG, defaulOption);
+                    }
+                }
+            }
+        },
+        {
+            "Choose log",
+            "Select a log from this task",
+            new Runnable() {
+                run() {
+                    openTaskVariables(true);
+                }
+            }
+        },
+        {
+            "Choose another task log",
+            "Select a log from another task",
+            new Runnable() {
+                run() {
+                    openTaskVariables(false);
+                }
+            }
+        }
+    };
+
+    RecallMenu(String title, String subtitle, Runnable onClick) {
+        return this;
+    }
+
+    for (Object[] menu: menus) {
+        menuItems.add(RecallMenu(menu[0], menu[1], menu[2]));
+    }
+
+    setListener(This listener) {
+        
+        hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            if (listener != null) {
+                return listener.namespace.getMethod(methodName, classes) != null;
+            }
+            return false;
+        }
+        
+        if (!hasMethod("onRecallSourceSelected", new Class[] {This.class, This.class})) {
+            throw new Exception("Listener must implement onRecallSourceSelected(This listDialog, This sourceRecall)");
+        }
+
+        if (!hasMethod("onCancel", new Class[] {This.class})) {
+            throw new Exception("Listener must implement onCancel(This listDialog)");
+        }
+
+        super.listener = listener;
+
+        return super;
+    }
+
+    dialogConfig() {
+        String title = "Recall Source";
+        List itemList = menuItems;
+        boolean sort = true;
+        boolean removeManually = true;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+        onSuccess(This listDialog, This item) {
+            item.onClick.run();
+        }
+
+        onCancel(This listDialog) {
+            
+        }
+
+        onDestroyed(This listDialog) {
+            taskerKit.removeView(DIALOG);
+        }
+
+        onError(This dialog, Object error) {
+            log(error.getMessage(), "ERROR", DIALOG);
+        }
+        return this;
+    }
+
+    This dialogConfig = dialogConfig();
+    This listDialog = ListDialog(dialogConfig, this);
+
+    return this;
+}
+

@@ -1,0 +1,212 @@
+importCommands("taskerkit.variable");
+importCommands("taskerkit.variable.saved");
+importCommands("taskerkit.variable.saving");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.action");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import com.joaomgcd.taskerm.action.java.ActionForHelper;
+import android.os.Bundle;
+
+
+BlockManager() {
+    final String MACRO_EDIT_COMPONENT = "net.dinglisch.android.taskerm.MacroEdit";
+    final This TOP = this;
+    This taskerKit = getTaskerKit();
+    This KitDatabase = taskerKit.KitDatabase;
+    This SavedVariablesManager = taskerKit.SavedVariablesManager;
+
+    List blockedTaskIds = new ArrayList();
+    List blockTaskNames = new ArrayList();
+    This screenInfo = ScreenInfo();
+
+    int TYPE_TASK_ID = 0;
+    int TYPE_TASK_NAME = 1;
+
+    void refresh() {
+        String query = "SELECT * FROM block";
+        blockedTaskIds.clear();
+        blockTaskNames.clear();
+        onNext(Map map) {
+            int type = map.get("item_type");
+            String item = map.get("item");
+            if (type == TYPE_TASK_ID) {
+                blockedTaskIds.add(Integer.parseInt(item));
+            } else if (type == TYPE_TASK_NAME) {
+                blockTaskNames.add(item);
+            }
+        }
+        KitDatabase.read(query, this);
+    }
+
+    boolean isTaskBlocked(int taskId) {
+        return blockedTaskIds.contains(taskId);
+    }
+
+    boolean isTaskBlocked(String taskName) {
+        return blockTaskNames.contains(taskName);
+    }
+
+    boolean isTaskBlocked(JavaCodeSceneV2Helper target) {
+        String taskName = target.task.name;
+        int taskId = target.task.taskId;
+
+        if (taskName != null) {
+            return isTaskBlocked(taskName);
+        } else if (taskId != -1) {
+            return isTaskBlocked(taskId);
+        } else {
+            return false;
+        }
+    }
+    
+    boolean isTaskBlocked(This taskInfo) {
+        String taskName = taskInfo.name;
+        int taskId = taskInfo.id;
+
+        if (taskName != null) {
+            return isTaskBlocked(taskName);
+        } else if (taskId != -1) {
+            return isTaskBlocked(taskId);
+        } else {
+            return false;
+        }
+    }
+
+    void block(Object item) {
+        if (item instanceof bsh.Primitive) {
+            item = item.getValue();
+        }
+        if (item instanceof Integer) {
+            int taskId = (Integer) item;
+            String query = "INSERT INTO block (item, item_type) VALUES ('" + taskId + "', " + TYPE_TASK_ID + ") ON CONFLICT (item, item_type) DO NOTHING";
+            KitDatabase.write(query);
+        } else if (item instanceof String) {
+            String taskName = (String) item;
+            String query = "INSERT INTO block (item, item_type) VALUES ('" + taskName + "', " + TYPE_TASK_NAME + ") ON CONFLICT (item, item_type) DO NOTHING";
+            KitDatabase.write(query);
+        }
+    }
+
+    void remove(Object item) {
+        if (item instanceof bsh.Primitive) {
+            item = item.getValue();
+        }
+        if (item instanceof Integer) {
+            int taskId = (Integer) item;
+            String query = "DELETE FROM block WHERE item = '" + taskId + "' AND item_type = " + TYPE_TASK_ID;
+            KitDatabase.write(query);
+        } else if (item instanceof String) {
+            String taskName = (String) item;
+            String query = "DELETE FROM block WHERE item = '" + taskName + "' AND item_type = " + TYPE_TASK_NAME;
+            KitDatabase.write(query);
+        }
+    }
+
+    void unblock(JavaCodeSceneV2Helper target) {
+        String taskName = target.task.name;
+        int taskId = target.task.taskId;
+        remove(taskId);
+        if (taskName != null) {
+            remove(taskName);
+        }
+    }
+
+    void unblock(This taskInfo) {
+        String taskName = taskInfo.name;
+        int taskId = taskInfo.id;
+        remove(taskId);
+        if (taskName != null) {
+            remove(taskName);
+        }
+    }
+
+    void unblock(int taskId) {
+        remove(taskId);
+    }
+
+    void unblock(String taskName) {
+        remove(taskName);
+    }
+
+    void block(JavaCodeSceneV2Helper target) {
+        String taskName = target.task.name;
+        int taskId = target.task.taskId;
+
+        if (taskName != null) {
+            block(taskName);
+        }
+        if (taskId != -1) {
+            block(taskId);
+        }
+    }
+
+    void block(This taskInfo) {
+        String taskName = taskInfo.name;
+        int taskId = taskInfo.id;
+
+        if (taskName != null) {
+            block(taskName);
+        }
+        if (taskId != -1) {
+            block(taskId);
+        }
+    }
+
+    void block() {
+        This target = this.caller;
+        if (target.tasker != void) {
+            block(target.tasker);
+        }
+    }
+
+    void blockThisTask() {
+        onSuccess(This info) {
+            if (info.className.equals(MACRO_EDIT_COMPONENT)) {
+                Map map = info.getExtras();
+                int taskId = map.get("tid");
+                String taskName = info.getTexts().getLast();
+                boolean isAnon = taskName.equals("Anonymous");
+                if (taskId == -1) {
+                    showToast("Saved the task first");
+                    return;
+                }
+                if (isAnon) {
+                    block(taskId);
+                    showToast("Blocking this task by id");
+                } else {
+                    block(taskName);
+                    showToast("Blocking this task by name");
+                }
+                refresh();
+            }
+        }
+        screenInfo.read(this);
+    }
+
+    void unblockThisTask() {
+        onSuccess(This info) {
+            if (info.className.equals(MACRO_EDIT_COMPONENT)) {
+                Map map = info.getExtras();
+                int taskId = map.get("tid");
+                String taskName = info.getTexts().getLast();
+                boolean isAnon = taskName.equals("Anonymous");
+                if (taskId == -1) {
+                    showToast("Saved the task first");
+                    return;
+                }
+                remove(taskId);
+                remove(taskName);
+                showToast("Unblocking this task");
+                refresh();
+            }
+        }
+        screenInfo.read(this);
+    }
+
+    return this;
+}

@@ -1,0 +1,13 @@
+import android.content.Context;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+
+setClipboard(text) {
+	if (text == null) {
+		return;
+	}
+	ClipboardManager cm = context.getSystemService(Context.CLIPBOARD_SERVICE);
+	ClipData clip = ClipData.newPlainText("Tasker", text);
+	cm.setPrimaryClip(clip);
+}
+

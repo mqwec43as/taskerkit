@@ -1,0 +1,125 @@
+
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+
+importCommands("taskerkit.variable");
+
+ScopeVariableGroup() {
+    This TaskerVariableInfo = TaskerVariableInfo == void ? TaskerVariableInfo() : TaskerVariableInfo;
+
+	List projectVariableNames = new ArrayList();
+	List profileVariableNames = new ArrayList();
+	List taskVariableNames = new ArrayList();
+	Map scopeVariables = new HashMap();
+	List scopeVariablesNames = new ArrayList();
+
+	getTaskVariableNames() {
+		return taskVariableNames;
+	}
+
+	getProfileVariableNames() {
+		return profileVariableNames;
+	}
+
+	getProjectVariableNames() {
+		return projectVariableNames;
+	}
+
+	getScopeVariableNames() {
+		return scopeVariablesNames;
+	}
+
+	/*
+	 * Extra profile has the following format 
+	 * ImportableVariable:%directory_path:pj:88:1,ImportableVariable:%database_name:pj:88:1,ImportableVariable:%github_pat:pj:88:1,ImportableVariable:%macrodroid_port:pj:88:1,ImportableVariable:%macrodroid_request_timeout:pj:88:1,ImportableVariable:%macrodroid_fallback_to_kidapp:pj:88:1,ImportableVariable:%macrodroid_kid_app_port:pj:88:1
+	 * 
+	 * It has to be started with "ImportableVariable:" Which has to be splitted by comma and has the following format
+	 * ImportableVariable:{variable_name}:{variable_scope}:{scope_id}:{variable_type}
+	 *  @variable_name is the name of the variable
+	 *  @variable_scope is the scope of the variable, 
+	 *      1. pj for project
+	 *      2. pr for profile
+	 *      3. tk for task
+	 *  @scope_id is the id of the scope
+	 *  @variable_type is the type of the variable
+	 */
+	setSource(String extraProfileVariable) {
+		if (extraProfileVariable == null) {
+			throw new JavaCodeException("extraProfileVariable is null");
+		}
+
+		if (extraProfileVariable.isEmpty()) {
+			throw new JavaCodeException("extraProfileVariable is empty");
+		}
+
+		if (!extraProfileVariable.contains(",")) {
+			throw new JavaCodeException("extraProfileVariable does not contain comma");
+		}
+
+		String[] variables = extraProfileVariable.split(",");
+
+		for (String variable: variables) {
+			if (!variable.contains(":")) {
+				throw new JavaCodeException("extraProfileVariable does not contain colon");
+			}
+
+			if (!variable.startsWith("ImportableVariable:")) {
+				throw new JavaCodeException("extraProfileVariable does not start with ImportableVariable:");
+			}
+
+			String[] variableParts = variable.split(":");
+
+			if (variableParts.length != 5) {
+				throw new JavaCodeException("extraProfileVariable does not contain 5 parts");
+			}
+			
+			This scopeVar = TaskerVariable();
+
+			scopeVar.setName(variableParts[1]);
+			scopeVar.setScope(variableParts[2]);
+			scopeVar.setScopeId(variableParts[3]);
+			scopeVar.setScope(variableParts[4]);
+			scopeVariables.put(scopeVar.name, scopeVar);
+			scopeVariablesNames.add(scopeVar.name);
+
+			switch (scopeVar.scopeType) {
+				case TaskerVariableInfo.TYPE_PROJECT:
+					projectVariableNames.add(scopeVar.name);
+					break;
+				case TaskerVariableInfo.TYPE_PROFILE:
+					profileVariableNames.add(scopeVar.name);
+					break;
+				case TaskerVariableInfo.TYPE_TASK:
+					taskVariableNames.add(scopeVar.name);
+					break;
+			}
+
+		}
+
+	}
+
+	isProfileVariable(String name) {
+		return profileVariableNames.contains(name);
+	}
+
+	isProjectVariable(String name) {
+		return projectVariableNames.contains(name);
+	}
+
+	isTaskVariable(String name) {
+		return taskVariableNames.contains(name);
+	}
+
+	isScopeVariable(String name) {
+		return scopeVariablesNames.contains(name);
+	}
+
+	getType(String name) {
+		This scopeVar = scopeVariables.get(name);
+		if (scopeVar == null) {
+			return TaskerVariableInfo.TYPE_NONE;
+		}
+		return scopeVar.scopeType;
+	}
+
+	return this;
+}

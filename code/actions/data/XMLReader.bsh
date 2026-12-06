@@ -1,0 +1,268 @@
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+import org.jsoup.parser.Parser;
+import bsh.This;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.LinkedHashMap;
+
+/*
+ * XML parser and selector wrapper using Jsoup in XML mode.
+ *
+ * @return bsh.This Scripted object representing the XMLReader instance.
+ */
+XMLReader() {
+
+	Document document;
+	final int MODE_TEXT = 0;
+	final int MODE_WHOLE_TEXT = 1;
+	final int MODE_NODE = 2;
+	final int MODE_INNER = 3;
+
+	/*
+	 * Check if the internal Jsoup Document has been initialized with XML content.
+	 *
+	 * @return boolean True if XML content is present, false otherwise.
+	 */
+	boolean hasXML() {
+		return super.document != null;
+	}
+
+	/*
+	 * Parses an XML string into the internal Jsoup Document.
+	 *
+	 * @param text Raw XML string to parse.
+	 */
+	void setXML(String text) {
+		super.document = Jsoup.parse(text, "", Parser.xmlParser());
+	}
+
+	/*
+	 * Retrieves the first string element from a List.
+	 *
+	 * @param texts List of extracted strings.
+	 * @return String The first item or null if empty.
+	 */
+	String firstData(List texts) {
+		if (texts == null || texts.isEmpty()) {
+			return null;
+		}
+		return (String) texts.get(0);
+	}
+
+	/*
+	 * Validates that parentSelector does not contain '@'.
+	 *
+	 * @param parentSelector CSS/XML query for parent containers.
+	 */
+	void validateParentSelector(String parentSelector) {
+		if (parentSelector != null && parentSelector.contains("@")) {
+			throw new Exception("parentSelector cannot contain '@': " + parentSelector);
+		}
+	}
+	
+	/*
+	 * Extracts a combined Map across all matching parent elements, merging values under the same key.
+	 *
+	 * @param parentSelector CSS/XML query for parent containers.
+	 * @param references 2D array of key, child selector, and optional extraction mode.
+	 * @param defaultMode Default extraction mode if not specified in references.
+	 * @return Map Map where each key maps to a combined List of extracted strings across all parents.
+	 */
+	Map readMap(String parentSelector, Object[][] references, int defaultMode) {
+		validateParentSelector(parentSelector);
+		Map metadata = new LinkedHashMap();
+		Elements parentElements = super.document.select(parentSelector);
+
+		for (Element element: parentElements) {
+			for (Object[] reference: references) {
+				String key = (String) reference[0];
+				String rawSelector = (String) reference[1];
+				int mode = (reference.length > 2) ? (Integer) reference[2] : defaultMode;
+				List texts = read(element, rawSelector, mode);
+				if (!texts.isEmpty()) {
+					List existing = (List) metadata.get(key);
+					if (existing == null) {
+						existing = new ArrayList();
+						metadata.put(key, existing);
+					}
+					existing.addAll(texts);
+				}
+			}
+		}
+		return metadata;
+	}
+
+	/*
+	 * Extracts structured map records from matching parent elements by delegating to read(Element, String, int).
+	 *
+	 * @param parentSelector CSS/XML query for parent containers.
+	 * @param references 2D array of key, child selector, and optional extraction mode.
+	 * @param defaultMode Default extraction mode if not specified in references.
+	 * @return List List of Maps containing extracted field lists.
+	 */
+	List read(String parentSelector, Object[][] references, int defaultMode) {
+		validateParentSelector(parentSelector);
+		List results = new ArrayList();
+		Elements parentElements = super.document.select(parentSelector);
+
+		for (Element element: parentElements) {
+			Map metadata = new LinkedHashMap();
+
+			for (Object[] reference: references) {
+				String key = (String) reference[0];
+				String rawSelector = (String) reference[1];
+				int mode = (reference.length > 2) ? (Integer) reference[2] : defaultMode;
+				List texts = read(element, rawSelector, mode);
+				if (!texts.isEmpty()) {
+					metadata.put(key, texts);
+				}
+			}
+			if (!metadata.isEmpty()) {
+				results.add(metadata);
+			}
+		}
+		return results;
+	}
+
+	/*
+	 * Extracts a list of values per parent element matching a child selector pattern.
+	 *
+	 * @param parentSelector CSS/XML query for parent containers (must not contain '@').
+	 * @param pattern Child selector query string (supports trailing '@attribute').
+	 * @return List List of Lists containing non-empty extracted strings per parent element.
+	 */
+	List read(String parentSelector, String pattern, int mode) {
+		validateParentSelector(parentSelector);
+		List results = new ArrayList();
+		Elements parentElements = super.document.select(parentSelector);
+
+		for (Element parent: parentElements) {
+			List values = read(parent, pattern, mode);
+			if (!values.isEmpty()) {
+				results.addAll(values);
+			}
+		}
+		return results;
+	}
+
+	/*
+	 * Extracts content from a single Element based on the extraction mode.
+	 *
+	 * @param element Target Jsoup Element.
+	 * @param mode Extraction mode constant.
+	 * @param attribute Attribute name if extracting an attribute.
+	 * @return String Extracted string value or null.
+	 */
+	String extract(Element element, int mode, String attribute) {
+		if (attribute != null && attribute.length() > 0) {
+			return element.hasAttr(attribute) ? element.attr(attribute) : null;
+		}
+		switch (mode) {
+			case MODE_TEXT:
+				return element.hasText() ? element.ownText() : null;
+			case MODE_NODE:
+				return element.outerHtml();
+			case MODE_INNER:
+				return element.html();
+			case MODE_WHOLE_TEXT:
+				return element.hasText() ? element.text() : null;
+			default:
+				throw new Exception("Mode false");
+		}
+	}
+
+	/*
+	 * Extracts the trailing attribute name after '@' in the final selector segment.
+	 *
+	 * @param pattern Raw selector string (e.g., "Task > Action@code").
+	 * @return String Attribute name or null if none specified.
+	 */
+	String getAttribute(String pattern) {
+		String cut(String text, String cutText) {
+			int index = text.lastIndexOf(cutText);
+			return (index != -1) ? text.substring(index + 1) : text;
+		}
+
+		if (pattern.contains("@")) {
+			String source = pattern;
+			if (pattern.contains(">")) {
+				source = cut(source, ">");
+			}
+			if (source.contains("@")) {
+				return cut(source, "@");
+			}
+		}
+		return null;
+	}
+
+	/*
+	 * Sanitizes the selector string by stripping '@attr' from only the final segment.
+	 *
+	 * @param rawSelector Raw selector string that may contain '@attribute'.
+	 * @return String Valid Jsoup CSS/XML selector without trailing '@attribute'.
+	 */
+	String sanitizePattern(String rawSelector) {
+		if (rawSelector == null || !rawSelector.contains("@")) {
+			return rawSelector;
+		}
+
+		int lastGtIndex = rawSelector.lastIndexOf(">");
+		int lastAtIndex = rawSelector.lastIndexOf("@");
+
+		if (lastAtIndex > lastGtIndex) {
+			return rawSelector.substring(0, lastAtIndex).trim();
+		}
+
+		return rawSelector;
+	}
+
+	/*
+	 * Scripted object holding sanitized Jsoup pattern and parsed attribute name.
+	 *
+	 * @param selector Raw selector input.
+	 * @return bsh.This Selector object with 'pattern' and 'attribute' fields.
+	 */
+	Selector(String selector) {
+		String attribute = getAttribute(selector);
+		String pattern = sanitizePattern(selector);
+		return this;
+	}
+
+	/*
+	 * Queries a root Element using a custom selector (supporting '@attribute') and mode.
+	 *
+	 * @param root Root Jsoup Element or Document to query against.
+	 * @param pattern Selector query string (e.g., "Action@code").
+	 * @param mode Extraction mode constant.
+	 * @return List List of extracted non-empty strings.
+	 */
+	List read(Element root, String pattern, int mode) {
+		List results = new ArrayList();
+		This selector = Selector(pattern);
+		Elements elements = root.select(selector.pattern);
+		for (Element element: elements) {
+			String data = extract(element, mode, selector.attribute);
+			if (data != null && data.length() > 0) {
+				results.add(data.trim());
+			}
+		}
+		return results;
+	}
+
+	/*
+	 * Queries the document using a custom selector (supporting '@attribute') and mode.
+	 *
+	 * @param pattern Selector query string (e.g., "Action@code").
+	 * @param mode Extraction mode constant.
+	 * @return List List of extracted non-empty strings.
+	 */
+	List read(String pattern, int mode) {
+		return read(super.document, pattern, mode);
+	}
+
+	return this;
+}

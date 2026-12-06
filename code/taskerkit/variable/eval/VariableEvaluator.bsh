@@ -1,0 +1,131 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable.saved");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.variable.eval");
+importCommands("taskerkit.task");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.concurrent.ConcurrentHashMap;
+
+VariableEvaluator() {
+    final This TOP = this;
+    Map actions = new ConcurrentHashMap();
+    This taskerKit = getTaskerKit();
+    This TaskResultManager = taskerKit.TaskResultManager;
+    This KitDatabase = taskerKit.KitDatabase;
+    final String EVALUATE_VARIABLE = "taskerkit_evaluated_entry";
+    final String RESULT_VARIABLE = "taskerkit_evaluated_result";
+    final String EVALUATE_ACTION = "evaluate_action";
+    final String EVALUATE_ID_VARIABLE = "taskerkit_evaluate_id";
+    final String EVALUATOR_SLAVE_TASK = "📦 Kit Evaluator";
+
+    /*
+     * Return the evaluated result
+     */
+    This EvalResult(JavaCodeSceneV2Helper target) {
+        String result = target.getVariable(RESULT_VARIABLE);
+        log("Evaluated result: " + result, TOP);
+        if (result.equals("%" + EVALUATE_VARIABLE)) {
+            result = null;
+        }
+        String text = target.getVariable(EVALUATE_VARIABLE);
+        
+        getResult() {
+            return result;
+        }
+
+        getVariables() {
+            return target.getTaskVariables();
+        }
+        return this;
+    }
+
+    void removeEvaluateAction(String actionId) {
+        actions.remove(actionId);
+    }
+
+    This getEvaluateAction(String id) {
+        if (actions.containsKey(id)) {
+            return actions.get(id);
+        }
+        return null;
+    }
+
+    void addEvaluateAction(This action) {
+        actions.put(action.id, action);
+    }
+
+    List getLikePattern(String entry) {
+        // * start with %[a-z_] so match %aaaa etc
+        Pattern pattern = Pattern.compile("(?<=%)[a-z0-9_]+");
+        Matcher matcher = pattern.matcher(entry);
+        List likes = new ArrayList();
+        while (matcher.find()) {
+            String name = matcher.group();
+            // replace any number with % and form name LIKE '%%' pattern
+            name = name.replaceAll("\\d+", "%");
+            String pattern = "name LIKE '" + name + "%'";
+            likes.add(pattern);
+        }
+        return likes;
+    }
+
+    // For filter the Bundle directly e.g %(caller|tasker_current_action_number)\d*
+    Pattern getRegexPattern(String entry) {
+        Pattern pattern = Pattern.compile("(?<=%)[a-z0-9_]+");
+        Matcher matcher = pattern.matcher(entry);
+        List likes = new ArrayList();
+        while (matcher.find()) {
+            String name = matcher.group();
+            name = name.replaceAll("\\d+", ".*");
+            likes.add(name);
+        }
+        String regexStr = "(" + String.join("|", likes) + ")";
+        Pattern regex = Pattern.compile(regexStr);
+        return regex;
+    }
+
+    void evaluate(String logId, String entry, String variableRegex, This evaluatorCallback) {
+        This evalAction = EvaluateAction();
+        if (logId != null) {
+            evalAction.setLogId(logId);
+        }
+
+        if (variableRegex != null) {
+            evalAction.setVariableRegex(variableRegex);
+        }
+        evalAction.setEntryText(entry);
+        evalAction.setEvaluatorCallback(evaluatorCallback);
+        evalAction.evaluate();
+    }
+    
+    void evaluate(String logId, String entry, This evaluatorCallback) {
+        evaluate(logId, entry, null, evaluatorCallback);
+    }
+
+    void evaluate(String entry, This evaluatorCallback) {
+        evaluate(null, entry, null, evaluatorCallback);
+    }
+
+    void getEvaluateAction() {
+        JavaCodeSceneV2Helper target = this.caller.tasker;
+
+        // * Check the id passed by evaluate id variable
+        String id = target.getVariable(EVALUATE_ID_VARIABLE);
+        if (id != null) {
+            This action = getEvaluateAction(id);
+            if (action != null) {
+                action.recallVariables(target);
+            } else {
+                tasker.showToast("action null");
+            }
+        } else {
+            tasker.showToast("Null evaluate id");
+        }
+    }
+    
+    return this;
+}

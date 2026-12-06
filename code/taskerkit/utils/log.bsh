@@ -1,0 +1,34 @@
+importCommands("taskerkit.utils");
+
+import bsh.This;
+
+log(String logMessage) {
+    This taskerKit = getTaskerKit();
+	tasker.log(logMessage, taskerKit.LOG_FILE, "INFO", this.caller.namespace.name + " #" + this.namespace.invocationLine);
+}
+
+log(String logMessage, String level) {
+    This taskerKit = getTaskerKit();
+	tasker.log(logMessage, taskerKit.LOG_FILE, level, this.caller.namespace.name + " #" + this.namespace.invocationLine);
+}
+
+log(String logMessage, String level, This caller) {
+    This taskerKit = getTaskerKit();
+	tasker.log(logMessage, taskerKit.LOG_FILE, level, caller.namespace.name + " #" + this.namespace.invocationLine);
+}
+
+log(String logMessage, This caller) {
+    This taskerKit = getTaskerKit();
+	tasker.log(logMessage, taskerKit.LOG_FILE, "INFO", caller.namespace.name + " #" + this.namespace.invocationLine);
+}
+
+log(String logMessage, String level, This caller, boolean useAlert) {
+    This taskerKit = getTaskerKit();
+	tasker.log(logMessage, taskerKit.LOG_FILE, level, caller.namespace.name + " #" + this.namespace.invocationLine);
+	showToast(logMessage);
+}
+
+log(String logMessage, String level, String tag) {
+    This taskerKit = getTaskerKit();
+	tasker.log(logMessage, taskerKit.LOG_FILE, level, tag);
+}

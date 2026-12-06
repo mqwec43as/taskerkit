@@ -1,0 +1,244 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.variable.saved");
+importCommands("taskerkit.task");
+
+import android.view.View;
+import android.view.Gravity;
+import com.google.android.material.textview.MaterialTextView;
+import android.content.Context;
+import bsh.This;
+import android.view.HapticFeedbackConstants;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+	
+
+/* ───────────────────────────────────────────────────────────────
+ * Simulate Task
+ ───────────────────────────────────────────────────────────────*/
+LiveMenu() {
+	final This LIVE_MENU = this;
+	This taskerKit = getTaskerKit();
+	taskerKit.addView(this);
+	This simpleBlock = SimpleBlock();
+
+    if (taskerKit.currentAction == null) {
+        throw new Exception("No current action. Please run a task manually first by play or step button.");
+    }
+
+    getCurrentAction() {
+        return taskerKit.currentAction;
+    }
+
+	void block(long timeout) {
+		simpleBlock.block(timeout, false);
+	}
+
+	void unblock() {
+		simpleBlock.unblock();
+	}
+
+	boolean isBlocked() {
+		return simpleBlock.isBlocked();
+	}
+
+    This taskInfo = TaskInfo(getCurrentAction().taskName, getCurrentAction().taskId);
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	final int FEED_ID = 1001;
+    final int RESET_ID = 1002;
+    final int OVERRIDE_BUILTIN_ID = 1003;
+    final This SavedVariablesManager = taskerKit.SavedVariablesManager;
+
+	This tm;
+	float maxWidth = 0.5f;
+
+    This feedDialog;
+    This feedInput;
+
+	This liveHelperSwitch;
+	This resetSwitch;
+    This builtInSwitch;
+	MaterialTextView titleTextView;
+	List viewList = new ArrayList();
+	This selectedRecall;
+	boolean latestBuiltInState;
+	boolean latestResetState;
+
+    void clearLiveDialog() {
+        taskerKit.assistBar.kitEventManager.clearLiveDialog();
+    }
+	
+	void setFeedInput(This recallSource) {
+		super.selectedRecall = recallSource;
+		if (feedInput != null) {
+            feedInput.setText(recallSource.getRecallText());
+        }
+	}
+	void feedVariables(This recallSource) {
+        if (currentAction != null) {
+            if (resetSwitch.isChecked()) {
+        		getCurrentAction().target.taskVariables.clear();
+            }
+
+			int flags = 0;
+			int builtins = TaskerVariableInfo.TYPE_BUILTIN | TaskerVariableInfo.TYPE_PROJECT | TaskerVariableInfo.TYPE_PROFILE | TaskerVariableInfo.TYPE_TASK;
+			
+			if (!latestBuiltInState) {
+				flags = builtins;
+			}
+
+            recallSource.feedVariablesTo(getCurrentAction().target, flags);
+            clearLiveDialog();
+        }
+	}
+
+    This getFeedDialog() {
+		onRecallSourceSelected(This dialog, This recallSource) {
+			dialog.remove();
+            try {
+				setFeedInput(recallSource);
+				feedVariables(recallSource);
+            } catch (e) {
+                log(e.getMessage(), "ERROR", LIVE_MENU);
+            }
+		}
+
+		onCancel(This dialog) {
+			dialog.remove();
+		}
+
+		feedDialog = RecallSourceDialog(taskInfo);
+		feedDialog.setListener(this);
+		return feedDialog;
+	}
+
+	void setupDialogs() {
+        getFeedDialog();
+	}
+
+	This resetListener() {
+		onCheckedChanged(This materialSwitch, boolean isChecked) {
+			LIVE_MENU.latestResetState = isChecked;
+		}
+		return this;
+	}
+
+	This builtInListener() {
+		onCheckedChanged(This materialSwitch, boolean isChecked) {
+			LIVE_MENU.latestBuiltInState = isChecked;
+		}
+		return this;
+	}
+
+	void addInputFields() {
+		// id, hintText, startIcon, presetDialog
+		Object[][] formats = new Object[][] {
+			{
+				String.class,
+				FEED_ID,
+				"feedInput",
+				"Fill with saved variables",
+				tm.icon("history_edu;weight:200"),
+				feedDialog
+			},
+            {
+				Boolean.class,
+				RESET_ID,
+				"resetSwitch",
+				"Reset variables before filling",
+				resetListener()
+			},
+            {
+				Boolean.class,
+				OVERRIDE_BUILTIN_ID,
+				"builtInSwitch",
+				"Override built-in & PPT variables",
+				builtInListener()
+			}
+		};
+
+		for (Object[] format: formats) {
+			Class clazz = format[0];
+			if (clazz == boolean.class || clazz == Boolean.class) {
+				This switchField = SwitchField(getContext());
+				int id = format[1];
+				switchField.setId(id);
+				LIVE_MENU.namespace.setVariable(format[2], switchField, false);
+				switchField.setText(format[3]);
+				viewList.add(switchField.materialSwitch);
+				This listener = format[4];
+				if (listener != null) switchField.setListener(listener);
+
+			} else {
+				This inputField = InputField(getContext());
+				int id = format[1];
+				inputField.editText.setId(id);
+				LIVE_MENU.namespace.setVariable(format[2], inputField, false);
+				inputField.setHint(format[3]);
+				inputField.setStartIcon(format[4]);
+				This dialog = format[5];
+				if (dialog != null) inputField.setPresetDialog(dialog);
+				inputField.setInputType(format[0]);
+				viewList.add(inputField.inputLayout);
+
+			}
+		}
+	}
+
+	This config() {
+		boolean isScrollable = true;
+		float dimAmount = 0.5f;
+		int spacing = 8;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+        String positiveButton = "Continue";
+		
+		List getViews(This sheet, Context context) {
+			LIVE_MENU.tm = sheet.tm;
+			viewList.clear();
+			titleTextView = new MaterialTextView(context);
+			titleTextView.setText("Live");
+			titleTextView.setTextSize(18);
+			titleTextView.setGravity(Gravity.CENTER);
+			viewList.add(titleTextView);
+
+			setupDialogs();
+			addInputFields();
+
+			if (selectedRecall == null) {
+				selectedRecall = RecallOption();
+				setFeedInput(selectedRecall);
+			} else {
+				setFeedInput(selectedRecall);
+			}
+
+			builtInSwitch.setChecked(latestBuiltInState);
+			resetSwitch.setChecked(latestResetState);
+
+			return viewList;
+		}
+
+		onPositive(This sheet) {
+			sheet.remove();
+			if (LIVE_MENU.isBlocked()) {
+				LIVE_MENU.unblock();
+			}
+		}
+
+        onStopped(This sheet) {
+            sheet.remove();
+			if (LIVE_MENU.isBlocked()) {
+				LIVE_MENU.unblock();
+			}
+        }
+
+		return this;
+	}
+
+	This config = config();
+	This sheetMenu = SheetMenu(config, this);
+	return this;
+}

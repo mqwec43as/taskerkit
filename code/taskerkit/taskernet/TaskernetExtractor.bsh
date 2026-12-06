@@ -1,0 +1,406 @@
+importCommands("taskerkit.utils");
+importCommands("actions.data");
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import java.util.concurrent.TimeUnit;
+import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.util.zip.GZIPInputStream;
+import org.json.JSONObject;
+import android.net.Uri;
+import android.util.Base64;
+import android.content.Intent;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+
+TaskernetExtractor() {
+
+	final String SHARE_URL = "https://taskernet.com/shares/?user=%s&id=%s";
+	final String INFORMATION_URL = "https://taskernet.com/_ah/api/datashare/v1/shares/%s/%s?a=0";
+	final String SHARE_DATA_URL = "https://taskernet.com/_ah/api/datashare/v1/sharedata/%s/%s?a=0";
+	This taskerKit = getTaskerKit();
+	This TaskerDataInfo = taskerKit.TaskerDataInfo;
+	TaskerDataInfo.load();
+
+	String url;
+	String user;
+	String id;
+	Uri uri;
+	This xmlReader = XMLReader();
+	Map taskMap = new LinkedHashMap();
+	Map profileMap = new LinkedHashMap();
+	Map projectMap = new LinkedHashMap();
+	String type;
+	int TYPE_PROJECT = 0;
+	int TYPE_PROFILE = 1;
+	int TYPE_TASK = 2;
+	String typeString;
+	JSONObject taskernetData;
+	JSONObject dataShare;
+	String xml;
+	String extension;
+	String fileName;
+	long updateTime;
+	String description;
+	int viewCount;
+	int downloadCount;
+	String filePath;
+	String details;
+	int checkUpdate;
+	This uriData = UriDataInfo();
+
+	String request(String requestUrl) {
+		String body;
+		Response response;
+		try {
+			OkHttpClient client = new OkHttpClient.Builder()
+				.connectTimeout(30, TimeUnit.SECONDS)
+				.readTimeout(30, TimeUnit.SECONDS)
+				.build();
+			Request request = new Request.Builder()
+				.url(requestUrl)
+				.header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36")
+				.build();
+			response = client.newCall(request).execute();
+			if (!response.isSuccessful()) {
+				response.close();
+				throw new Exception("Taskernet request failed with HTTP " + response.code() + ".");
+			}
+
+			if (response.body() == null) {
+				response.close();
+				throw new Exception("Taskernet returned an empty response.");
+			}
+			body = response.body().string();
+		} finally {
+			response.close();
+		}
+		return body;
+	}
+
+	void setUrl(String urlString) {
+		super.url = urlString;
+		super.uri = Uri.parse(urlString);
+		if (uri == null || !"taskernet.com".equals(uri.getHost()) || !"/shares/".equals(uri.getPath())) {
+			throw new Exception("Invalid Taskernet URL.");
+		}
+
+		super.user = uri.getQueryParameter("user");
+		super.id = uri.getQueryParameter("id");
+		if (id == null) {
+			throw new Exception("Taskernet URL is missing the share id.");
+		}
+	}
+
+	void setUser(String username) {
+		super.user = username;
+	}
+
+	void setId(String shareId) {
+		super.id = shareId;
+	}
+
+	String getInformationUrl() {
+		String user = Uri.encode(super.user);
+		String id = Uri.encode(super.id);
+		String dataShareUrl = INFORMATION_URL.formatted(new String[] { user, id });
+		return dataShareUrl;
+	}
+
+	String getShareDataUrl() {
+		String user = Uri.encode(super.user);
+		String id = Uri.encode(super.id);
+		String shareDataUrl = SHARE_DATA_URL.formatted(new String[] { user, id });
+		return shareDataUrl;
+	}
+
+	void setType(String typeStr) {
+		super.type = typeStr;
+	}
+
+	void setUrl(String newUser, String newId) {
+		super.user = newUser;
+		super.id = newId;
+		String user = Uri.encode(newUser);
+		String id = Uri.encode(newId);
+		super.url = SHARE_URL.formatted(new String[] { user, id });
+	}
+
+	void loadInformation(JSONObject data) {
+		super.dataShare = data;
+		JSONObject info = data.getJSONObject("info");
+		super.updateTime = info.getLong("date");
+		super.type = info.getString("type");
+		setExtension(super.type);
+		super.description = info.getString("description");
+		super.fileName = info.getString("name");
+		JSONObject stats = info.getJSONObject("stats");
+		super.viewCount = stats.getInt("views");
+		super.downloadCount = stats.getInt("downloads");
+		setUrl(super.user, super.id);
+	}
+
+	boolean hasInformationData() {
+		return dataShare != null;
+	}
+
+	JSONObject getInformation() {
+		if (hasInformationData()) {
+			return dataShare;
+		}
+		String urlString = getInformationUrl();
+		String bodyData = request(urlString);
+		JSONObject dataShare = new JSONObject(bodyData);
+		if (dataShare.has("error")) {
+			String errorMessage = dataShare.getJSONObject("error").getString("message");
+			throw new Exception("Taskernet request failed: " + errorMessage);
+		}
+		loadInformation(dataShare);
+		return dataShare;
+	}
+
+	void setExtension(String ext) {
+		String text = ext.toLowerCase();
+		switch (text) {
+			case "project":
+				super.extension = "prj";
+			case "profile":
+				super.extension = "prf";
+				break;
+			case "task":
+				super.extension = "tsk";
+				break;
+			case "prj":
+			case "prf":
+			case "tsk":
+				super.extension = text;
+			default:
+				super.extension = "unknown";
+				break;
+		}
+	}
+
+	void loadShare(JSONObject data) {
+		super.taskernetData = data;
+		super.fileName = data.optString("fileName", "Taskernet_Share");
+		super.extension = data.optString("extension");
+		uriData.setUriData(data.getString("shareData"));
+		xml = uriData.decode();
+		setXml(xml);
+	}
+
+	void loadShare() {
+		if (user == null || id == null) {
+			throw new Exception("Set a valid Taskernet URL before loading the share.");
+		}
+		String requestUrl = getShareDataUrl();
+		String bodyData = request(requestUrl);
+		JSONObject data = new JSONObject(bodyData);
+		if (data.has("error")) {
+			String errorMessage = data.getJSONObject("error").getString("message");
+			throw new Exception("Taskernet request failed: " + errorMessage);
+		}
+		loadShare(data);
+	}
+
+	String getTimeStamp(String format) {
+		Instant instant = Instant.ofEpochMilli(super.updateTime);
+		DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format).withZone(ZoneId.systemDefault());
+		String formattedString = formatter.format(instant);
+		return formattedString;
+	}
+
+	String getTimeStamp() {
+		return getTimeStamp("yyyy-MM-dd-HH-mm");
+	}
+
+	/* ───────────────────────────────────────────────────────────────
+	 * Writes the extracted XML data into a specified file path. 
+	 * Creates any necessary missing parent directories.
+	───────────────────────────────────────────────────────────────*/
+	void saveAsFile(String fullPathTarget) {
+		if (!xmlReader.hasXML()) {
+			throw new Exception("XML data is empty. Call load() first.");
+		}
+		File file = new File(fullPathTarget);
+		// Replace invalid characters with _ for the file name
+		File parentDir = file.getParentFile();
+		if (parentDir != null && !parentDir.exists()) {
+			parentDir.mkdirs();
+		}
+
+		FileOutputStream fos = new FileOutputStream(file);
+		OutputStreamWriter osw = new OutputStreamWriter(fos, "UTF-8");
+		osw.write(xml);
+		osw.close();
+		fos.close();
+	}
+
+	void saveTo(String fullPathDirectory) {
+		String timestamp = getTimeStamp();
+		String normalizedName = super.fileName.replaceAll("[\\/:*?\"<>|]", "_");
+		super.filePath = fullPathDirectory + "/" + normalizedName + "#" + timestamp + "." + super.extension + ".xml";
+		saveAsFile(super.filePath);
+	}
+
+	/* ───────────────────────────────────────────────────────────────
+	 * Opens the loaded Taskernet URL or explicit shareData url inside 
+	 * the taskernetData JSON using the system browser.
+	───────────────────────────────────────────────────────────────*/
+	void browseTaskernet() {
+		String targetUrl = null;
+
+		if (super.uri != null) {
+			targetUrl = super.uri.toString();
+		}
+
+		if (targetUrl == null) {
+			throw new Exception("URL is not available to browse.");
+		}
+
+		Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl));
+		intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		context.startActivity(intent);
+	}
+
+	void importTaskernet() {
+		String targetUrl = null;
+		if (super.taskernetData != null && super.taskernetData.has("shareData")) {
+			targetUrl = super.taskernetData.getString("shareData");
+		}
+
+		if (targetUrl == null) {
+			targetUrl = "taskershare://" + Uri.encode(user) + "/" + Uri.encode(id);
+		}
+
+		Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl));
+		intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		context.startActivity(intent);
+	}
+
+	void setXml(String xmlStr) {
+		if (xmlStr == null || xmlStr.length() == 0) {
+			throw new Exception("Taskernet share XML is empty.");
+		}
+
+		xml = xmlStr;
+		xmlReader.setXML(xmlStr);
+
+		super.taskMap.clear();
+		super.profileMap.clear();
+		super.projectMap.clear();
+
+		Object[][] taskRef = new Object[][] {
+			{ "id", "id" }, { "name", "nme, name" }, { "cdate", "cdate" }, { "edate", "edate" }, { "actions", "Action > code" }
+		};
+
+		Object[][] profileRef = new Object[][] {
+			{ "id", "id" }, { "name", "nme, name" }, { "cdate", "cdate" }, { "edate", "edate" }
+		};
+
+		Object[][] projectRef = new Object[][] {
+			{ "id", "id" }, { "name", "name" }, { "cdate", "cdate" }, { "edate", "edate" }
+		};
+
+		List extractedTasks = xmlReader.read("Task", taskRef, xmlReader.MODE_WHOLE_TEXT);
+		for (Map metadata: extractedTasks) {
+			String tId = xmlReader.firstData(metadata.get("id"));
+			if (tId != null) {
+				super.taskMap.put(tId, metadata);
+			}
+		}
+
+		List extractedProfiles = xmlReader.read("Profile", profileRef, xmlReader.MODE_WHOLE_TEXT);
+		for (Map metadata: extractedProfiles) {
+			String pId = xmlReader.firstData(metadata.get("id"));
+
+			if (pId != null) {
+				super.profileMap.put(pId, metadata);
+			}
+		}
+
+		List extractedProjects = xmlReader.read("Project", projectRef, xmlReader.MODE_WHOLE_TEXT);
+		if (!extractedProjects.isEmpty()) {
+			Map metadata = (Map) extractedProjects.get(0);
+			super.projectMap.putAll(metadata);
+		}
+	}
+
+	List getTaskNames() {
+		List names = new ArrayList();
+		java.util.Iterator iterator = taskMap.values().iterator();
+		while (iterator.hasNext()) {
+			Object metadata = iterator.next();
+			String name = xmlReader.firstData(metadata.get("name"));
+			if (name != null && name.length() > 0) {
+				names.add(name);
+			}
+		}
+		return names;
+	}
+
+	String getProjectName() {
+		return xmlReader.firstData(projectMap.get("name"));
+	}
+
+	List getProfileNames() {
+		List names = new ArrayList();
+		java.util.Iterator iterator = profileMap.values().iterator();
+		while (iterator.hasNext()) {
+			Map metadata = iterator.next();
+			String name = xmlReader.firstData(metadata.get("name"));
+			if (name != null && name.length() > 0) {
+				names.add(name);
+			}
+		}
+		return names;
+	}
+
+	List getActionList() {
+		List actionNames = new ArrayList();
+		if (!xmlReader.hasXML()) {
+			return actionNames;
+		}
+		List actions = xmlReader.read("Action > code", xmlReader.MODE_WHOLE_TEXT);
+		for (String action: actions) {
+			int code = Integer.parseInt(action);
+			String actionName = TaskerDataInfo.getActionName(code);
+			if (actionName != null && !actionNames.contains(actionName)) {
+				actionNames.add(actionName);
+			}
+		}
+		Collections.sort(actionNames, String.CASE_INSENSITIVE_ORDER);
+		return actionNames;
+	}
+
+	String getDescription() {
+		if (!xmlReader.hasXML()) {
+			return null;
+		}
+
+		List descriptions = xmlReader.read("Share > d", xmlReader.MODE_WHOLE_TEXT);
+		return xmlReader.firstData(descriptions);
+	}
+
+	void checkForUpdate(boolean update) {
+		super.checkUpdate = update ? 1 : 0;
+	}
+
+	void setDetails(String detailsText) {
+		super.details = detailsText;
+	}
+
+
+	return this;
+}

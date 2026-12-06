@@ -1,0 +1,353 @@
+importCommands("taskerkit.variable.builtin");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.sqlite");
+importCommands("taskerkit.accessibility.main");
+importCommands("taskerkit.accessibility.actions");
+importCommands("taskerkit.accessibility.global");
+importCommands("taskerkit.accessibility.config");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import android.os.Bundle;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+
+TaskVariableMonitor() {
+	This taskerKit = getTaskerKit();
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	This KitDatabase = taskerKit.KitDatabase;
+	This monitorTable = KitDatabase.DatabaseInfo.getTable("variable_monitor");
+	This errorTable = KitDatabase.DatabaseInfo.getTable("task_error");
+	final This TOP = this;
+
+	final int SIMPLE_MODE = 0;
+	final int REGEX_MODE = 1;
+
+	This listener;
+	Map monitoredVariables = new HashMap();
+	Map triggerVars = new HashMap();
+
+	This MonitoredVariable(int taskId, String name, String valuePattern, int mode) {
+		name = TaskerVariableInfo.getNormalizeName(name);
+		String initialValue;
+		String currentValue;
+		String taskName;
+		Pattern pattern = Pattern.compile(valuePattern);
+		boolean asTriggerVariable;
+
+		void setInitialValue(String value) {
+			super.initialValue = value;
+			super.currentValue = value;
+		}
+
+		void setAsTrigger(boolean trigger) {
+			super.asTriggerVariable = trigger;
+		}
+
+		boolean isTrigger() {
+			return asTriggerVariable;
+		}
+
+		boolean isChanged(JavaCodeSceneV2Helper source) {
+			String sourceValue = source.getVariable("%" + name);
+			if (sourceValue == null && currentValue == null) {
+				return false;
+			} else if (sourceValue == null && currentValue != null) {
+				return true;
+			} else if (!sourceValue.equals(currentValue)) {
+				return true;
+			} else {
+				return false;
+			}
+		}
+
+		boolean isMatched(String sourceValue) {
+			if (sourceValue == null) {
+				return false;
+			}
+
+			if (mode == SIMPLE_MODE) {
+				return sourceValue.contains(valuePattern);
+			} else if (mode == REGEX_MODE) {
+				Matcher matcher = pattern.matcher(sourceValue);
+				return matcher.find();
+			} else {
+				throw new JavaCodeException("Invalid mode: " + mode);
+			}
+		}
+
+		boolean isMatched(Bundle source) {
+			String sourceValue = source.get("%" + name);
+			return isMatched(sourceValue);
+		}
+
+		boolean isMatched(JavaCodeSceneV2Helper source) {
+			return isMatched(new Bundle(source.taskVariables));
+		}
+
+		void update(JavaCodeSceneV2Helper source) {
+			currentValue = source.getVariable("%" + name);
+		}
+
+		void reset() {
+			currentValue = null;
+		}
+
+		void save() {
+			saveToMap(super);
+			saveToDatabase(super);
+		}
+
+		void delete() {
+			delete(taskId, name, valuePattern);
+		}
+
+		return this;
+	}
+
+	void sendCommand(This target) {
+		Map map = new HashMap();
+		for (String name: target.variables) {
+			map.put(name, target.namespace.getVariable(name));
+		}
+		String command = taskerKit.namespace.name + "." + target.namespace.name + "=:=" + tasker.toJson(map, true);
+		tasker.sendCommand(command);
+	}
+
+	This MonitorListener() {
+
+		void onVariableChanged(int taskId, String taskName, int actionIndex, String name, String value, String oldValue) {
+			sendCommand(this);
+		}
+
+		void onMonitoredVariable(int taskId, String taskName, int actionIndex, String name, String value) {
+			sendCommand(this);
+		}
+
+        void onTaskError(int taskId, String taskName, int actionIndex, String name, String value) {
+            sendCommand(this);
+			try {
+				Object[] data = new Object[] {
+					taskId,
+					taskName,
+					actionIndex,
+					value,
+					System.currentTimeMillis()
+				};
+
+				String values = KitDatabase.createRow(data) + errorTable.conflictText;
+				KitDatabase.write(errorTable.insertText + values);
+			} catch(e) {
+				log(e.getMessage(), TOP);
+			}
+        }
+
+		return this;
+	}
+
+	void setMonitorListener(This listener) {
+		hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            if (listener != null) {
+                return listener.namespace.getMethod(methodName, classes) != null;
+            }
+            return false;
+        }
+        
+        if (!hasMethod("onVariableChanged", new Class[] {int.class, String.class, int.class, String.class, String.class, String.class})) {
+            throw new Exception("Listener must implement onVariableChanged(int taskId, String taskName, int actionIndex, String name, String value, String oldValue) ");
+        }
+
+        if (!hasMethod("onMonitoredVariable", new Class[] {int.class, String.class, int.class, String.class, String.class})) {
+            throw new Exception("Listener must implement onMonitoredVariable(int taskId, String taskName, int actionIndex, String name, String value)");
+        }
+
+        if (!hasMethod("onTaskError", new Class[] {int.class, String.class, int.class, String.class, String.class})) {
+            throw new Exception("Listener must implement onTaskError(int taskId, String taskName, int actionIndex, String name, String value)");
+        }
+
+		super.listener = listener;
+	}
+
+	void refresh(int taskId) {
+		onNext(Map map) {
+			int taskId = map.getOrDefault("task_id", 0);
+			if (taskId == 0) return;
+			String variableName = map.get("name");
+			if (name == null) return;
+
+			String valuePattern = map.getOrDefault("monitor_pattern", "");
+			int mode = map.getOrDefault("monitor_mode", 0);
+			This monitoredVar = MonitoredVariable(taskId, variableName, valuePattern, mode);
+			boolean asTrigger = map.getOrDefault("as_log_trigger", 0) == 1 ? true : false;
+			monitoredVar.setAsTrigger(asTrigger);
+			monitoredVar.save();
+		}
+
+		if (taskId < 1) {
+			monitoredVariables.clear();
+			triggerVars.clear();
+			KitDatabase.read("select * from variable_monitor", this);
+		} else {
+			getMonitoredList(taskId).clear();
+			getTriggerList(taskId).clear();
+			KitDatabase.read("select * from variable_monitor WHERE task_id = " + taskId, this);
+		}
+	}
+
+	void refresh() {
+		refresh(0);
+	}
+
+	List getMonitoredList(int taskId) {
+		List taskVars = monitoredVariables.get(taskId);
+		if (taskVars == null) {
+			taskVars = new ArrayList();
+			monitoredVariables.put(taskId, taskVars);
+		}
+		return taskVars;
+	}
+
+	List getAllMonitors() {
+		List allMonitors = new ArrayList();
+		for (Object taskId: monitoredVariables.keySet()) {
+			List taskMonitors = monitoredVariables.get(taskId);
+			if (taskMonitors != null && !taskMonitors.isEmpty()) {
+				allMonitors.addAll(taskMonitors);
+			}
+		}
+		return allMonitors;
+	}
+
+	List getAllTriggers() {
+		List allTriggers = new ArrayList();
+		for (Object taskId: triggerVars.keySet()) {
+			List taskTriggers = triggerVars.get(taskId);
+			if (taskTriggers != null && !taskTriggers.isEmpty()) {
+				allTriggers.addAll(taskTriggers);
+			}
+		}
+		return allTriggers;
+	}
+
+	List getTriggerList(int taskId) {
+		List triggerList = triggerVars.get(taskId);
+		if (triggerList == null) {
+			triggerList = new ArrayList();
+			triggerVars.put(taskId, triggerList);
+		}
+		return triggerList;
+	}
+
+	void saveToMap(This monitored) {
+		if (monitored.isTrigger()) {
+			List triggerList = getTriggerList(monitored.taskId);
+			triggerList.add(monitored);
+		} else {
+			List monitoredList = getMonitoredList(monitored.taskId);
+			monitoredList.add(monitored);
+		}
+	}
+
+	void saveToDatabase(This monitored) {
+		String statement = "INSERT INTO variable_monitor " + monitorTable.columnText + " VALUES \n";
+		int asTrigger = monitored.isTrigger() ? 1 : 0;
+		Object[] data = new Object[] {
+			monitored.taskId,
+			monitored.name,
+			monitored.valuePattern,
+			monitored.mode,
+			asTrigger
+		};
+		String values = KitDatabase.createRow(data) + monitorTable.conflictText;
+		KitDatabase.write(statement + values);
+	}
+
+	void monitorVariable(int taskId, String variableName, String initialValue, String valuePattern, int mode) {
+		variableName = TaskerVariableInfo.getNormalizeName(variableName);
+		This monitoredVar = MonitoredVariable(taskId, variableName, valuePattern, mode);
+		monitoredVar.setInitialValue(initialValue);
+		monitoredVar.save();
+	}
+
+	void monitorVariable(JavaCodeSceneV2Helper source, String variableName, String valuePattern, int mode) {
+		variableName = TaskerVariableInfo.getNormalizeName(variableName);
+		int taskId = source.task.taskId;
+		String initialValue = source.getVariable("%" + variableName);
+		monitorVariable(taskId, variableName, initialValue, valuePattern, mode);
+	}
+	
+	void deleteAll(int taskId) {
+		String statement = "delete from variable_monitor where task_id = " + taskId;
+		taskerKit.KitDatabase.write(statement);
+		getMonitoredList(taskId).clear();
+		getTriggerList(taskId).clear();
+	}
+
+	void delete(int taskId, String name, String pattern) {
+		String statement = "delete from variable_monitor where task_id = " + taskId + " and name = '" + name + "' and monitor_pattern = '" + pattern + "'";
+		taskerKit.KitDatabase.write(statement);
+		refresh(taskId);
+	}
+
+	void delete(int taskId, String name) {
+		String statement = "delete from variable_monitor where task_id = " + taskId + " and name = '" + name + "'";
+		taskerKit.KitDatabase.write(statement);
+		refresh(taskId);
+	}
+
+	void check(JavaCodeSceneV2Helper source) {
+		int taskId = source.task.taskId;
+        String taskName = source.task.name;
+		int index = source.task.currentActionIndex;
+		List taskVars = getMonitoredList(taskId);
+		This stopInfo = TaskStopInfo(source);
+
+		if (taskVars != null && !taskVars.isEmpty()) {
+			for (This monitored: taskVars) {
+				if (monitored.isChanged(source)) {
+					String newValue = source.getVariable("%" + monitored.name);
+					listener.onVariableChanged(taskId, taskName, index, monitored.name, newValue, monitored.currentValue);
+				}
+				
+				if (monitored.isMatched(source)) {
+					monitored.update(source);
+					listener.onMonitoredVariable(taskId, taskName, index, monitored.name, monitored.currentValue);
+				}
+			}
+		}
+
+		if (stopInfo.stoppedByError()) {
+			This errorVar = stopInfo.getErrorVariable();
+			listener.onTaskError(taskId, taskName, index, errorVar.name, errorVar.value );
+		}
+	}
+
+	boolean isLogTriggered(int taskId, Bundle bundle) {
+		List triggers = getTriggerList(taskId);
+		if (!triggers.isEmpty()) {
+			for (This monitored: triggers) {
+				if (monitored.isMatched(bundle)) return true;
+			}
+			return false;
+		} else {
+			return true;
+		}
+	}
+
+	boolean isLogTriggered(JavaCodeSceneV2Helper source) {
+		return isLogTriggered(source.task.taskId, new Bundle(source.taskVariables));
+	}
+
+    void reset(int taskId) {
+        List taskVars = monitoredVariables.get(taskId);
+        if (taskVars == null) return;
+		for (This monitored: taskVars) {
+			monitored.reset();
+		}
+    }
+
+    setMonitorListener(MonitorListener());
+
+	return this;
+}

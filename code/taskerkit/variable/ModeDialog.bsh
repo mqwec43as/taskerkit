@@ -1,0 +1,115 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.variable.mode");
+
+import android.content.Context;
+import bsh.This;
+
+ModeDialog() {
+    This ModeInfo = ModeInfo();
+    final This DIALOG = this;
+    This taskerKit = getTaskerKit();
+    taskerKit.addView(this);
+    This KitDatabase = taskerKit.KitDatabase;
+    List menuItems = new ArrayList();
+    This listener;
+    Map menuMap = new HashMap();
+
+    Object[][] menus = new Object[][] {
+        {
+            ModeInfo.ALWAYS_LOG_MODE_STR,
+            "Select a log from another task",
+            ModeInfo.ALWAYS_LOG_MODE,
+            ModeInfo.ALWAYS_LOG_MODE_ICON
+        },
+        {
+            ModeInfo.MANUAL_MODE_STR,
+            "Only save and recall variables when task is ran manually",
+            ModeInfo.MANUAL_MODE,
+            ModeInfo.MANUAL_MODE_ICON
+            
+        },
+        {
+            ModeInfo.DEFAUL_LOG_MODE_STR,
+            "Always save variables and recall them when task is ran manually",
+            ModeInfo.DEFAULT_LOG_MODE,
+            ModeInfo.DEFAULT_LOG_MODE_ICON
+            
+        }
+    };
+
+    getMode(int mode) {
+        return menuMap.get(mode);
+    }
+    
+    Mode(String title, String subtitle, int mode, String iconSymbol) {
+        menuMap.put(mode, this);
+        return this;
+    }
+
+    for (Object[] menu: menus) {
+        menuItems.add(Mode(menu[0], menu[1], menu[2], menu[3]));
+    }
+
+    setListener(This listener) {
+        
+        hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            if (listener != null) {
+                return listener.namespace.getMethod(methodName, classes) != null;
+            }
+            return false;
+        }
+        
+        if (!hasMethod("onModeSelected", new Class[] {This.class, This.class})) {
+            throw new Exception("Listener must implement onModeSelected(This listDialog, This mode)");
+        }
+
+        if (!hasMethod("onCancel", new Class[] {This.class})) {
+            throw new Exception("Listener must implement onCancel(This listDialog)");
+        }
+
+        super.listener = listener;
+
+        return super;
+    }
+
+    dialogConfig() {
+        String title = "Mode";
+        List itemList = menuItems;
+        int iconSize = 60;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+        onSuccess(This listDialog, This item) {
+            if (listener != null) {
+                listener.onModeSelected(DIALOG, item);
+            }
+        }
+
+        onCancel(This listDialog) {
+            if (listener != null) {
+                listener.onCancel(listDialog);
+            }
+        }
+
+        onDestroyed(This listDialog) {
+            taskerKit.removeView(DIALOG);
+        }
+
+        onError(This dialog, Object error) {
+            log(error.getMessage(), "ERROR", DIALOG);
+        }
+        
+        return this;
+    }
+
+    This dialogConfig = dialogConfig();
+    This listDialog = ListDialog(dialogConfig, this);
+
+    return this;
+}
+

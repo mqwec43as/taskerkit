@@ -1,0 +1,252 @@
+importCommands("view.utils");
+importCommands("view.material.dialog");
+importCommands("view.material");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.accessibility.interact");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.task");
+
+import bsh.This;
+import android.graphics.drawable.Drawable;
+import android.content.Context;
+import android.graphics.PorterDuff;
+
+UniversalActionMenu(This assistBar) {
+	final This MENU = this;
+	final This taskerKit = getTaskerKit();
+	final This KitInfo = taskerKit.KitInfo;
+	taskerKit.addView(this);
+	This tm = ThemeManager(context);
+	if (taskerKit.useDarkTheme) tm.setThemeDark();
+	else tm.setThemeLight();
+	This dialog;
+	This taskSimulator;
+	This latestScreenInfo;
+	This TaskerActivity = taskerKit.KitInfo.TaskerActivity;
+
+	final String TOGGLE_ON_TEXT = "Click to turn it off";
+	final String TOGGLE_ON_ICON = "history_2;weight:300";
+	final String TOGGLE_ON_TITLE = "Logging is on.";
+	final String TOGGLE_OFF_TITLE = "Logging is off.";
+	final String TOGGLE_OFF_TEXT = "Click to turn it on";
+	final String TOGGLE_OFF_ICON = "history_off;weight:300";
+
+	final String TOGGLE_UPDATE_TITLE = "Update";
+	final String TOGGLE_UPDATE_TITLE_PRERELEASE = "Update (pre-release)";
+	final String TOGGLE_UPDATE_ICON = "deployed_code_update;weight:300";
+	final String TOGGLE_UPDATE_TEXT = "Click to update the menu. Long press to switch to pre-release";
+	final String TOGGLE_UPDATE_TEXT_PRERELEASE = "Click to update the menu. Long press to switch to stable release";
+
+	Context getContext() {
+		return dialog.getContext();
+	}
+
+	void setScreenInfo(This info) {
+		super.latestScreenInfo = info;
+	}
+
+	Object[][] mainAddOptions = new Object[][] {
+		{
+			"Run Task",
+			"Simulate task with saved variables",
+			"motion_play;weight:300",
+			new Runnable() {
+				run() {
+					openTaskSimulator();
+				}
+			}
+		},
+		{
+			"Clean log",
+			"Delete and leave only latest log for each task. Long press to delete all",
+			"delete_forever;weight:300",
+			new Runnable() {
+				run() {
+					taskerKit.SavedVariablesManager.deleteSavedVariables(1);
+					showToast("Logs were cleaned");
+				}
+			},
+			new Runnable() {
+				run() {
+					taskerKit.SavedVariablesManager.deleteAllSavedVariables();
+					showToast("All logs were deleted");
+				}
+			}
+		},
+		{
+			"Manage",
+			"Manage current screen, such MacroEdit",
+			"dashboard_2_gear;weight:300",
+			new Runnable() {
+				run() {
+					if (latestScreenInfo != null) {
+						This info = latestScreenInfo;
+						if (TaskerActivity.isMacroEdit(info)) {
+							try {
+								info.getExtras();
+								int taskId = info.extras.get("tid");
+								This taskInfo = TaskInfo();
+								taskInfo.setFromScreenInfo(info);
+								taskInfo.load();
+								This manageTask = ManageTaskActivity(taskInfo);
+								manageTask.show();
+							} catch(e) {
+								showToast(e.getMessage());
+								log(e.getMessage(), "ERROR", MENU);
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			TOGGLE_OFF_TITLE,
+			TOGGLE_OFF_TEXT,
+			TOGGLE_OFF_ICON,
+			new Runnable() {
+				run() {
+					if (taskerKit.isGlobalLogging()) {
+						taskerKit.setGlobalLogging(false);
+					} else {
+						taskerKit.setGlobalLogging(true);
+					}
+				}
+			}
+		},
+		{
+			TOGGLE_UPDATE_TITLE,
+			TOGGLE_UPDATE_TEXT,
+			TOGGLE_UPDATE_ICON,
+			new Runnable() {
+				run() {
+					taskerKit.update();
+				}
+			},
+			new Runnable() {
+				run() {
+					if (taskerKit.isUsingPreRelease()) {
+						taskerKit.setUsePreRelease(false);
+					} else {
+						taskerKit.setUsePreRelease(true);
+					}
+				}
+			}
+		}
+	};
+
+	List items = new ArrayList();
+
+	Item(Object[] row) {
+		final This item = this;
+		String title = row[0];
+		String subtitle = row[1];
+		String iconSymbol = row[2];
+		Runnable action = row[3];
+		Runnable longAction;
+		if (row.length > 4) longAction = row[4];
+		iconPath = taskerKit.RES_PATH + "/" + iconPath;
+		return item;
+	}
+
+	for (int i = 0; i < mainAddOptions.length; i++) {
+		Object[] row = mainAddOptions[i];
+		This item = Item(row);
+		items.add(item);
+	}
+
+	addMenuConfig() {
+		List itemList = items;
+		boolean showFilter = false;
+		float dimAmount = 0.5f;
+		int iconSize = 60;
+		boolean usePadding;
+		int themeId;
+		float dimAmount = 0.5f;
+		boolean removeManually = true;
+		boolean useDarkTheme = taskerKit.useDarkTheme;
+		onSuccess(This listDialog, This selected) {
+			if (selected.longClick && selected.longAction != null) {
+				selected.longAction.run();
+			} else {
+				selected.action.run();
+			}
+
+			if (!selected.title.equals("Clean log")) {
+				switch (selected.title) {
+					case TOGGLE_OFF_TITLE:
+					case TOGGLE_ON_TITLE:
+					case TOGGLE_UPDATE_TITLE:
+					case TOGGLE_UPDATE_TITLE_PRERELEASE:
+						MENU.update();
+						listDialog.notifyChanged();
+						break;
+					default: 
+						listDialog.remove();
+						break;
+				}
+			}
+		}
+
+		onDestroyed(This listDialog) {
+			taskerKit.removeView(MENU);
+		}
+
+		onError(This dialog, Object error) {
+			log(error.getMessage(), "ERROR", MENU);
+		}
+
+		return this;
+	}
+
+	This config = addMenuConfig();
+	listDialog = ListDialog(config, this);
+
+	void update() {
+		boolean kitLog = taskerKit.isGlobalLogging();
+		This toggle = items.get(3);
+		This update = items.get(4);
+		if (toggle.isValidated != void) {
+			toggle.reset();
+		}
+
+		if (kitLog) {
+			toggle.title = TOGGLE_ON_TITLE;
+			toggle.subtitle = TOGGLE_ON_TEXT;
+			toggle.iconSymbol = TOGGLE_ON_ICON;
+		} else {
+			toggle.title = TOGGLE_OFF_TITLE;
+			toggle.subtitle = TOGGLE_OFF_TEXT;
+			toggle.iconSymbol = TOGGLE_OFF_ICON;
+		}
+
+		if (taskerKit.isUsingPreRelease()) {
+			update.title = TOGGLE_UPDATE_TITLE_PRERELEASE;
+			update.subtitle = TOGGLE_UPDATE_TEXT_PRERELEASE;
+		} else {
+			update.title = TOGGLE_UPDATE_TITLE;
+			update.subtitle = TOGGLE_UPDATE_TEXT;
+		}
+	}
+
+	void show() {
+		update();
+		listDialog.show();
+	}
+
+	void toggle() {
+		if (listDialog.isShowing()) listDialog.remove();
+		else show();
+	}
+
+	void openTaskSimulator() {
+		if (taskSimulator == null) {
+			taskSimulator = TaskSimulatorMenu();
+		} else {
+			taskSimulator.refreshTasks();
+		}
+		taskSimulator.toggle(false);
+	}
+
+	return this;
+}

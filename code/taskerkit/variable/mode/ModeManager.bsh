@@ -1,0 +1,310 @@
+importCommands("taskerkit.variable");
+importCommands("taskerkit.variable.saved");
+importCommands("taskerkit.variable.saving");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.task");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import com.joaomgcd.taskerm.action.java.ActionForHelper;
+import android.os.Bundle;
+
+
+ModeManager() {
+	final This TOP = this;
+	final int RETURN_ACTION = 126;
+	final int STOP_ACTION = 137;
+	final String GET_MODE = "SELECT * FROM mode WHERE task_id=%s";
+	This taskerKit = getTaskerKit();
+	This KitInfo = taskerKit.KitInfo;
+	This KitDatabase = taskerKit.KitDatabase;
+	This modeTable = KitDatabase.DatabaseInfo.getTable("mode");
+	This SavedVariablesManager = taskerKit.SavedVariablesManager;
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	This LogInfo = KitInfo.LogInfo;
+	This ModeInfo = ModeInfo();
+	Map modes = new HashMap();
+
+	boolean isTaskStoppingNext(JavaCodeSceneV2Helper target) {
+		ActionForHelper nextAction = target.task.nextAction;
+		if (nextAction == null) {
+			return true;
+		} else if (nextAction.code == RETURN_ACTION || nextAction.code == STOP_ACTION) {
+			return true;
+		} else {
+			return false;
+		}
+	}
+
+	This getActionMode(JavaCodeSceneV2Helper target) {
+		this.namespace.name = "ActionMode";
+		boolean isManual = "ui".equals(target.getVariable("%caller1"));
+		boolean isTaskStopping = isTaskStoppingNext(target);
+		TaskForHelper task = target.task;
+		int taskId = task.taskId;
+		String taskName = task.name;
+		Map mode = getTaskMode(taskId);
+		int actionIndex = task.currentActionIndex;
+		int actionMode = ModeInfo.ACTION_NONE;
+		boolean isFirstAction = actionIndex == 0;
+		List recallList = target.getJavaVariable(SavedVariablesManager.RECALL_JAVA_VARIABLE);
+		boolean isRecalled = recallList != null && !recallList.isEmpty();
+		int actionCount = task.getActions().size();
+
+		boolean hasName() {
+			return taskName != null;
+		}
+
+		boolean hasOneAction() {
+			return task.actions.size() == 1;
+		}
+
+		boolean isManual() {
+			return isManual;
+		}
+
+		boolean isTaskStopping() {
+			return isTaskStopping;
+		}
+
+		boolean isFirstAction() {
+			return isFirstAction;
+		}
+
+		boolean isRecalled() {
+			return isRecalled;
+		}
+
+		boolean isTaskStopped() {
+			/*
+			 ! Only to be used for live debugging
+			 ! The current action always reported for the next action
+			 */
+			int index = task.currentActionIndex - 1;
+			if (index < 0 || index + 1 == actionCount) {
+				return true;
+			}
+			ActionForHelper nextAction = task.getActions().get(index + 1);
+			ActionForHelper currentAction = task.getActions().get(index);
+			if (nextAction == null) {
+				return true;
+			} else {
+				if (currentAction.code == RETURN_ACTION || currentAction.code == STOP_ACTION) {
+					return true;
+				} else {
+					if (taskName != null) {
+						boolean running = tasker.getVariable("TRUN").contains("," + taskName + ",");
+						return !running;
+					}
+					return false;
+				}
+			}
+		}
+
+		boolean isShowingLiveHelper() {
+			return isShowingLiveHelper(taskId);
+		}
+
+		int getLogMode() {
+			return getLogMode(taskId);
+		}
+
+		int getAction() {
+			switch (getLogMode()) {
+				case ModeInfo.DEFAULT_LOG_MODE:
+					if (isManual() && !isTaskStopping()) {
+						actionMode = ModeInfo.ACTION_RECALL;
+					} else if (!(hasOneAction() && isManual())) {
+						actionMode = ModeInfo.ACTION_LOG;
+					}
+					break;
+				case ModeInfo.MANUAL_MODE:
+					if (!isManual()) {
+						actionMode = ModeInfo.ACTION_NONE;
+					} else if (isManual() && isTaskStopping() && !isFirstAction()) {
+						actionMode = ModeInfo.ACTION_LOG;
+					} else if (isManual()) {
+						actionMode = ModeInfo.ACTION_RECALL;
+					}
+					break;
+				case ModeInfo.ALWAYS_LOG_MODE:
+					actionMode = ModeInfo.ACTION_LOG;
+					break;
+			}
+			return actionMode;
+		}
+
+		return this;
+	}
+
+	void bridgeLogAction(JavaCodeSceneV2Helper target, This action) {
+		This taskerVarsGroup = TaskerVariablesGroup();
+		taskerVarsGroup.setSource(target);
+		if (action.isRecalled()) {
+			taskerVarsGroup.addRecallList(action.recallList);
+		}
+
+		// ! Has to be copied first otherwise the folowing action variables might leak
+		This taskVars = TaskerVariableInfo.getTaskVariables(target);
+		Runnable logAction = new Runnable() {
+			run() {
+				taskerVarsGroup.log(taskVars, LogInfo.TYPE_DEFAULT);
+			}
+		};
+		taskerKit.execute(logAction);
+
+		// ! Only task with name is eligible
+		// * Might change later if there is better way to detect task is finished for anon task
+		if (!action.isManual() && action.isFirstAction() && action.hasName()) {
+			taskerKit.addQueue(taskerVarsGroup);
+		}
+	}
+
+	void bridgeRecallAction(JavaCodeSceneV2Helper target, This action) {
+		This savedInfo = SavedVariablesManager.getLatestSavedLogInfo(target.task.taskId, true, action.actionIndex);
+		if (savedInfo != null) savedInfo.setVariablesTo(target);
+	}
+
+	void updateLiveButton() {
+		Runnable toggle = new Runnable() {
+			run() {
+				This bar = taskerKit.assistBar;
+				if (!bar.isShowing()) {
+					bar.show();
+				}
+				bar.switchLayout();
+			}
+		};
+		taskerKit.post(toggle);
+	}
+
+	void clearCurrentLiveMode() {
+		if (taskerKit.currentAction != null) {
+			taskerKit.assistBar.kitEventManager.clearLiveMode();
+		}
+	}
+
+	void action(JavaCodeSceneV2Helper target) {
+		boolean isBlock = taskerKit.BlockManager.isTaskBlocked(target);
+		if (isBlock) {
+			if (taskerKit.currentAction != null) {
+				clearCurrentLiveMode();
+				updateLiveButton();
+			}
+			return;
+		}
+		This action = getActionMode(target);
+		// log("isManual:" + action.isManual() + " isFirstAction:" + action.isFirstAction() + " hasName:" + action.hasName());
+		boolean showLive;
+		if (action.isManual() && action.isFirstAction()) {
+			// * Clear existing live dialog to avoid toggling it back
+			clearCurrentLiveMode();
+			taskerKit.currentAction = action;
+			updateLiveButton();
+			showLive = action.isShowingLiveHelper() && !action.hasOneAction();
+		}
+
+		switch (action.getAction()) {
+			case ModeInfo.ACTION_LOG:
+				bridgeLogAction(target, action);
+				if (action.isManual()) {
+					showToast("Logging variables...");
+				}
+				break;
+			case ModeInfo.ACTION_RECALL:
+				if (action.isManual()) {
+					showToast("Recalling variables...");
+				}
+				bridgeRecallAction(target, action);
+				break;
+			default:
+				log("Unknown action mode: " + action.actionMode);
+				break;
+		}
+
+		if (showLive) {
+			showToast("Show Live Menu");
+			This manager = taskerKit.assistBar.kitEventManager;
+			manager.createLiveMenu();
+			Runnable live = new Runnable() {
+				run() {
+					manager.openLiveMenu();
+				}
+			};
+			taskerKit.post(live);
+			manager.blockLiveMenu(60000);
+		}
+	}
+
+	void refresh() {
+		modes.clear();
+		String query = "SELECT * FROM mode";
+		onNext(Map map) {
+			int taskId = map.get("task_id");
+			modes.put(taskId, map);
+		}
+		KitDatabase.read(query, this);
+	}
+
+	void refreshTask(int taskId) {
+		String statement = "SELECT * FROM mode WHERE task_id=" + taskId;
+		List results = KitDatabase.read(statement);
+		if (!results.isEmpty()) {
+			modes.put(taskId, results.get(0));
+		}
+	}
+
+	Map getDefault(int taskId) {
+		Map mode = new HashMap();
+		mode.put("log_mode", ModeInfo.DEFAULT_LOG_MODE);
+		mode.put("live_helper", 0);
+		mode.put("task_id", taskId);
+		return mode;
+	}
+
+	Map getTaskMode(int taskId) {
+		Map taskMode = modes.get(taskId);
+		if (taskMode == null) {
+			taskMode = getDefault(taskId);
+			modes.put(taskId, taskMode);
+			saveTask(taskId);
+		}
+		return taskMode;
+	}
+
+	void setLogMode(int taskId, int mode) {
+		Map taskMode = getTaskMode(taskId);
+		taskMode.put("log_mode", mode);
+	}
+
+	void setLiveHelper(int taskId, int helper) {
+		Map taskMode = getTaskMode(taskId);
+		taskMode.put("live_helper", helper);
+	}
+
+	boolean isShowingLiveHelper(int taskId) {
+		Map taskMode = getTaskMode(taskId);
+		return taskMode.get("live_helper") == 1;
+	}
+
+	int getLogMode(int taskId) {
+		Map taskMode = getTaskMode(taskId);
+		return (int) taskMode.get("log_mode");
+	}
+
+	void saveTask(int taskId) {
+		Map mode = getTaskMode(taskId);
+		String statement = "INSERT INTO mode " + modeTable.columnText + " VALUES \n";
+		Object[] format = new Object[] {
+			taskId,
+			mode.get("live_helper"),
+			mode.get("log_mode")
+		};
+		String values = KitDatabase.createRow(format) + " " + modeTable.conflictText;
+		KitDatabase.write(statement + values);
+	}
+
+	return this;
+}

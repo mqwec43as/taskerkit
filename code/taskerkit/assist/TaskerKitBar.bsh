@@ -1,0 +1,559 @@
+importCommands("view.utils");
+importCommands("view.material");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.assist.button");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.accessibility.main");
+importCommands("taskerkit.accessibility.actions");
+importCommands("taskerkit.accessibility.global");
+importCommands("taskerkit.accessibility.config");
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
+import android.view.GestureDetector;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.view.Display;
+import com.google.android.material.button.MaterialButton;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import android.view.HapticFeedbackConstants;
+
+import bsh.This;
+
+/*───────────────────────────────────────────────────────────────
+  dp(int value)
+  ───────────────────────────────────────────────────────────────*/
+public int dp(int value) {
+	return (int) TypedValue.applyDimension(
+		TypedValue.COMPLEX_UNIT_DIP,
+		value,
+		context.getResources().getDisplayMetrics()
+	);
+}
+
+/*───────────────────────────────────────────────────────────────
+	TaskerKitBar(int initialX, int initialY)
+  ───────────────────────────────────────────────────────────────*/
+public This TaskerKitBar(int initialX, int initialY) {
+
+	This KitInfo = KitInfo();
+	final This TOP = this;
+	This taskerKit = getTaskerKit();
+	This buttonManager = AssistButtonManager(this);
+	This ModeManager = taskerKit.ModeManager;
+	final int WINDOW_TYPE = KitInfo.Layout.TYPE_ASSIST_BAR;
+	taskerKit.viewControl.addView(TOP);
+	This kitEventManager = KitEventManager(TOP);
+
+	// Properties
+	boolean useA11y = false;
+	This tm;
+	int padding;
+	Context assistContext;
+	int targetDisplayId;
+	WindowManager windowManager;
+	int assistOverlayType = useA11y ?
+		WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY :
+		WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+	FrameLayout assistBar;
+	WindowManager.LayoutParams assistParams;
+	int screenheight;
+	DisplayMetrics displayMetrics;
+	LinearLayout container;
+	int selectedDisplayId = Display.DEFAULT_DISPLAY;
+	int selectedWindowFilter;
+
+	// Buttons and Handle
+	GestureDetector detector;
+	Map buttons = new HashMap();
+	float initialTouchX;
+	float initialTouchY;
+	int initialWinX;
+	int initialWinY;
+	DisplayMetrics initialDisplayMetrics = getDisplayMetrics(selectedDisplayId);
+	final float initialXPercent = (float) initialX / initialDisplayMetrics.widthPixels;
+	final float initialYPercent = (float) initialY / initialDisplayMetrics.heightPixels;
+	This handleGesture;
+
+	Context getContext() {
+		return assistContext;
+	}
+
+	boolean isUsingDarkTheme() {
+		return taskerKit.useDarkTheme;
+	}
+
+	void create(Context context) {
+		assistContext = context;
+		windowManager = getContext().getSystemService(Context.WINDOW_SERVICE);
+		targetDisplayId = getContext().getDisplay().getDisplayId();
+		selectedDisplayId = targetDisplayId;
+
+		/* THEME */
+		tm = ThemeManager(getContext());
+		if (isUsingDarkTheme()) tm.setThemeDark();
+		else tm.setThemeLight();
+		padding = tm.dp(4);
+
+		displayMetrics = getDisplayMetrics(targetDisplayId);
+		screenheight = displayMetrics.heightPixels;
+
+		/* ROOT & CONTAINER SETUP */
+		assistBar = new FrameLayout(getContext());
+		container = new LinearLayout(getContext());
+		container.setOrientation(LinearLayout.HORIZONTAL);
+
+		GradientDrawable bg = new GradientDrawable();
+		bg.setShape(GradientDrawable.RECTANGLE);
+		bg.setCornerRadius(tm.dp(28));
+		bg.setColor(tm.color("colorSurfaceContainerHighest"));
+		container.setBackground(bg);
+		container.setPadding(padding, padding, padding, padding);
+
+		FrameLayout.LayoutParams containerParams = new FrameLayout.LayoutParams(-2, -2);
+		container.setLayoutParams(containerParams);
+		assistBar.addView(container);
+
+		container.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+			public void onChildViewAdded(View parent, View child) {
+
+			}
+
+			public void onChildViewRemoved(View parent, View child) {
+				// This code runs when a view is removed
+			}
+		});
+
+		assistParams = new WindowManager.LayoutParams(
+			WindowManager.LayoutParams.WRAP_CONTENT,
+			WindowManager.LayoutParams.WRAP_CONTENT,
+			assistOverlayType,
+			WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+			WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
+			WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR,
+			PixelFormat.TRANSLUCENT
+		);
+		assistParams.title = KitInfo.ASSIST_BAR_TITLE;
+		assistParams.gravity = Gravity.TOP | Gravity.LEFT;
+		int newX = displayMetrics.widthPixels * initialXPercent;
+		int newY = displayMetrics.heightPixels * initialYPercent;
+		assistParams.x = newX;
+		assistParams.y = newY;
+	}
+
+	void setHandleTouch(boolean state) {
+		This handleBtn = getIconButton(KitInfo.HANDLE_BUTTON);
+		if (state) {
+			handleGesture.unmute();
+		} else {
+			handleGesture.mute();
+		}
+		handleBtn.setTouchState(state);
+	}
+
+	/*────────────────────────────
+	  UTILITY METHODS
+	────────────────────────────*/
+	void ensureLayout(View v) {
+		if (v.getLayoutParams() == null) {
+			v.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
+		}
+	}
+
+	void refreshSize() {
+		int oldWidth = assistParams.width;
+		container.measure(
+			View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+			View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+		);
+		int measuredHeight = container.getMeasuredHeight();
+		int measuredWidth = container.getMeasuredWidth();
+
+		if (oldWidth > 0 && measuredWidth != oldWidth) {
+			assistParams.x = assistParams.x - (measuredWidth - oldWidth);
+		}
+
+		assistParams.height = measuredHeight;
+		assistParams.width = measuredWidth;
+
+		if (!isShowing()) return;
+		try {
+			windowManager.updateViewLayout(assistBar, (WindowManager.LayoutParams) assistParams);
+		} catch (e) {
+			log(e.getMessage(), "ERROR", TOP);
+		}
+	}
+
+	This getIconButton(int id) {
+		return buttons.get(id);
+	}
+
+	/*
+	 * Check if device is locked
+	 */
+	boolean isLocked() {
+		return getContext().getSystemService(Context.KEYGUARD_SERVICE).isDeviceLocked();
+	}
+
+	getButton(int id) {
+		This iconButton = buttons.get(id);
+		if (iconButton == null) {
+			throw new NullPointerException("No button with id " + id);
+		}
+		return iconButton.button;
+	}
+
+	void addButtons() {
+		// Var name, icon, isActive, display at first, onClick
+		Object[][] buttonsConfig = new Object[][] {
+			{
+				KitInfo.HANDLE_BUTTON,
+				tm.icon(KitInfo.HANDLE_ICON),
+				true,
+				true,
+				null
+			},
+			{
+				KitInfo.OMNI_BUTTON,
+				tm.icon(KitInfo.OMNI_ICON),
+				false,
+				true,
+				new View.OnClickListener() {
+					onClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						omniEvent(false);
+						return true;
+					}
+				}, 
+				new View.OnLongClickListener() {
+					onLongClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						omniEvent(true);
+						return true;
+					}
+					onLongClickUseDefaultHapticFeedback(View v) {
+						return true;
+					}
+
+				}
+			},
+			{
+				KitInfo.LIVE_BUTTON,
+				tm.icon(KitInfo.LIVE_ICON),
+				false,
+				false,
+				new View.OnClickListener() {
+					onClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						Runnable openLive = new Runnable() {
+							run() {
+								try {
+									kitEventManager.openLiveDialog();
+								} catch (e) {
+									log(e.getMessage(), "ERROR", TOP);
+									showToast(e.getMessage());
+									kitEventManager.clearLiveMode();
+								}
+							}
+						};
+						taskerKit.execute(openLive);
+						return true;
+					}
+				}, 
+				new View.OnLongClickListener() {
+					onLongClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						try {
+							kitEventManager.openLiveMenu();
+						} catch(e) {
+							log(e.getMessage(), "ERROR", TOP);
+							showToast(e.getMessage());
+						}
+						return true;
+					}
+					onLongClickUseDefaultHapticFeedback(View v) {
+						return true;
+					}
+
+				}
+			},
+			{
+				KitInfo.CLOSE_LIVE_BUTTON,
+				tm.icon(KitInfo.CLOSE_LIVE_ICON),
+				false,
+				false,
+				new View.OnClickListener() {
+					onClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						if (taskerKit.currentAction != null) {
+							kitEventManager.clearLiveMode();
+							switchLayout();
+						}
+						return true;
+					}
+				}
+			},
+			{
+				KitInfo.CLOSE_BUTTON,
+				tm.icon(KitInfo.CLOSE_ICON),
+				false,
+				true,
+				new View.OnClickListener() {
+					onClick(View view) {
+						view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+						remove();
+						return true;
+					}
+				}
+			}
+		};
+
+		for (Object[] button: buttonsConfig) {
+			int id = button[0];
+			Object drawable = button[1];
+			boolean isActive = button[2];
+			boolean displayFirst = button[3];
+			View.OnClickListener onClickListener = button[4];
+			MaterialButton materialButton = buttonManager.addButton(id, drawable, isActive, displayFirst, onClickListener);
+			if (button.length == 6) {
+				materialButton.setOnLongClickListener(button[5]);
+			}
+		}
+
+		This closeIcon = getIconButton(KitInfo.CLOSE_BUTTON);
+		if (closeIcon != null) closeIcon.setIconColor(tm.color("colorErrorContainer"), tm.color("colorOnErrorContainer"));
+		This closeLiveIcon = getIconButton(KitInfo.CLOSE_LIVE_BUTTON);
+		if (closeLiveIcon != null) closeLiveIcon.setIconColor(tm.color("colorErrorContainer"), tm.color("colorOnErrorContainer"));
+
+		return;
+	}
+
+	boolean isDialogsShowing() {
+		return taskerKit.viewControl.isAnyVisible(KitInfo.Layout.TYPE_ALL_WINDOWS);
+	}
+
+	void removeDialogs() {
+		taskerKit.viewControl.remove(KitInfo.Layout.TYPE_ALL_WINDOWS);
+	}
+
+	void omniEvent(boolean longPress) {
+		kitEventManager.omniEvent(longPress);
+	}
+	
+	/*────────────────────────────
+	  Layout Utils
+	────────────────────────────*/
+	public void replaceView(View currentView, View newView) {
+		ViewGroup parent = (ViewGroup) currentView.getParent();
+		if (parent == null) return;
+		newView.setLayoutParams(currentView.getLayoutParams());
+		final int index = parent.indexOfChild(currentView);
+		parent.removeView(currentView);
+		parent.addView(newView, index);
+		refreshSize();
+	}
+
+	public void switchLayout() {
+		if (taskerKit.currentAction == null) {
+			buttonManager.hideButtons(KitInfo.LIVE_BUTTON | KitInfo.CLOSE_LIVE_BUTTON);
+			buttonManager.unhideButtons(KitInfo.CLOSE_BUTTON);
+		} else {
+			buttonManager.hideButtons(KitInfo.CLOSE_BUTTON);
+			buttonManager.unhideButtons(KitInfo.LIVE_BUTTON | KitInfo.CLOSE_LIVE_BUTTON);
+		}
+	}
+
+	/*────────────────────────────
+	  Resources Control
+	────────────────────────────*/
+	setupResources() {}
+
+	clearResources() {
+		taskerKit.clean();
+	}
+
+	/*────────────────────────────
+	  HANDLE LISTENER
+	────────────────────────────*/
+	handleListener() {
+		onLongPress() {
+			assistBar.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+			kitEventManager.handleEvent(true);
+		}
+		onSingleTapConfirmed() {
+			assistBar.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+			kitEventManager.handleEvent(false);
+		}
+		onDoubleTap() {}
+		onShowPress() {}
+		return this;
+	}
+
+	moveHandle(int x, int y) {
+		assistParams.x = x;
+		assistParams.y = y;
+		try {
+			windowManager.updateViewLayout(assistBar, assistParams);
+		} catch (e) {
+			log(e.getMessage(), "ERROR", TOP);
+		}
+	}
+
+	onMove(View view, MotionEvent event) {
+		switch (event.getAction()) {
+			case 0: // ACTION_DOWN
+				int[] loc = new int[2];
+				assistBar.getLocationOnScreen(loc);
+				initialWinX = loc[0];
+				initialWinY = loc[1];
+				assistParams.x = initialWinX;
+				assistParams.y = initialWinY;
+				initialTouchX = event.getRawX();
+				initialTouchY = event.getRawY();
+				return false;
+			case 2: // ACTION_MOVE
+				int x = initialWinX + (int)(event.getRawX() - initialTouchX);
+				int y = initialWinY + (int)(event.getRawY() - initialTouchY);
+				moveHandle(x, y);
+				return false;
+		}
+		return false;
+	}
+
+	addListenerAndGesture() {
+		MaterialButton handle = getButton(KitInfo.HANDLE_BUTTON);
+		if (handle != null) {
+			handleGesture = SimpleGesture(handle, handleListener());
+			handle.setOnTouchListener(new View.OnTouchListener() {
+				onTouch(View view, MotionEvent event) {
+					detector.onTouchEvent(event);
+					onMove(view, event);
+					return false;
+				}
+			});
+		}
+
+		assistBar.setOnTouchListener(new View.OnTouchListener() {
+			onTouch(View view, MotionEvent event) {
+				onMove(view, event);
+				return false;
+			}
+		});
+
+		assistBar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+			onViewAttachedToWindow(View v) {
+				try {
+					refreshSize();
+					setupResources();
+				} catch (e) {
+					log(e.getMessage(), "ERROR", TOP, true);
+				}
+			}
+			onViewDetachedFromWindow(View v) {
+				clearResources();
+			}
+		});
+	}
+
+	toggle() {
+		Runnable toggleRun = new Runnable() {
+			run() {
+				if (isShowing()) {
+					windowManager.removeView(assistBar);
+					windowManager.addView(assistBar, assistParams);
+				}
+			}
+		};
+		taskerKit.post(toggleRun);
+	}
+
+	isAdded() {
+		if (assistBar == null) return false;
+		return assistBar.getParent() != null && assistBar.isAttachedToWindow();
+	}
+
+	isHidden() {
+		if (assistBar == null) return false;
+		return assistBar.getVisibility() == View.GONE && isAdded();
+	}
+
+	isShowing() {
+		if (assistBar == null) return false;
+		return assistBar.getVisibility() == View.VISIBLE && isAdded();
+	}
+
+	isRemoved() {
+		if (assistBar == null) return false;
+		return !isAdded();
+	}
+
+	remove() {
+		if (isShowing()) windowManager.removeView(assistBar);
+		if (taskerKit.currentAction != null) {
+			kitEventManager.clearLiveMode();
+			switchLayout();
+		}
+	}
+
+	show(int targetDisplayId) {
+		if (assistBar == null) {
+			Context context = getContext(useA11y,  Display.DEFAULT_DISPLAY);
+			create(context);
+			addButtons();
+			addListenerAndGesture();
+		} 
+		
+		Runnable displayOverlay = new Runnable() {
+			run() {
+				if (detector == null && handleGesture != null) {
+					detector = handleGesture.getDetector();
+				}
+				windowManager.addView(assistBar, assistParams);
+			}
+		};
+		if (!isShowing()) {
+			taskerKit.post(displayOverlay);
+		}
+	}
+
+	show() {
+		show(targetDisplayId);
+	}
+
+	// Visibility hidden
+	hide() {
+		if (isShowing()) assistBar.setVisibility(View.GONE);
+	}
+
+	unhide() {
+		if (isAdded() && isHidden()) assistBar.setVisibility(View.VISIBLE);
+	}
+
+	return this;
+}
+
+public This TaskerKitBar(float x, float y) {
+	DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+	int width = metrics.widthPixels;
+	int height = metrics.heightPixels;
+	int finalX = (x >=0f && x <=1f) ? (int)(x * width) : (int) x;
+	int finalY = (y >=0f && y <=1f) ? (int)(y * height) : (int) y;
+	return TaskerKitBar(finalX, finalY);
+}
+
+public This TaskerKitBar(double x, double y) {
+	return TaskerKitBar((float) x, (float) y);
+}

@@ -1,0 +1,42 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.task");
+
+import bsh.This;
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import android.os.Bundle;
+
+ScreenInfo() {
+    final String SCREEN_INFO_TASK = "📦 Kit Screen Info";
+    This taskerKit = getTaskerKit();
+    This TaskResultManager = taskerKit.TaskResultManager;
+
+    isCallbackValid(This callback) {
+        boolean hasSuccess = callback.namespace.getMethod("onSuccess", new Class[] { This.class }) != null;
+        return hasSuccess;
+    }
+
+    read(This callback) {
+        if (!isCallbackValid(callback)) {
+            throw new Exception("Invalid callback. Missing onSuccess(bsh.This) method");
+        }
+
+        onSuccess(JavaCodeSceneV2Helper taskResult) {
+            Bundle copy = new Bundle(taskResult.taskVariables);
+            This infoResult = ScreenInfoResult(copy);
+            callback.onSuccess(infoResult);
+        }
+
+        TaskResultManager.callTask(SCREEN_INFO_TASK, this);
+    }
+
+    read() {
+        JavaCodeSceneV2Helper info = TaskResultManager.callTask(SCREEN_INFO_TASK, 5000);
+        Bundle copy = new Bundle(info.taskVariables);
+        return ScreenInfoResult(copy);
+    }
+
+    return this;
+}

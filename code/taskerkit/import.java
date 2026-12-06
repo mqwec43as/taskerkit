@@ -1,0 +1,25 @@
+String MAIN_FOLDER = new File(getSourceFileInfo()).getParentFile().getParentFile().getAbsolutePath();
+addClassPath(MAIN_FOLDER);
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.sqlite");
+importCommands("taskerkit.variable.saved");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.variable.mode");
+importCommands("taskerkit.variable.saving");
+importCommands("taskerkit.variable.builtin");
+importCommands("taskerkit.assist");
+importCommands("view.material");
+importCommands("view.utils");
+importCommands("taskerkit.accessibility.main");
+importCommands("taskerkit.accessibility.actions");
+importCommands("taskerkit.accessibility.global");
+importCommands("taskerkit.accessibility.config");
+importCommands("taskerkit.accessibility.interact");
+importCommands("taskerkit.taskernet");
+importCommands("taskerkit.task");
+importCommands("taskerkit.action");
+importCommands("taskerkit.data");
+
+if (A11yConfig == void) A11yConfig = A11yConfig();
+if (NodeInfo == void) NodeInfo = NodeInfo(null);

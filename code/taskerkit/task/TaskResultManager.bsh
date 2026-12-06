@@ -1,0 +1,207 @@
+importCommands("taskerkit.utils");
+
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.concurrent.TimeUnit;
+import io.reactivex.subjects.SingleSubject;
+
+This TaskResultManager() {
+	This taskerKit = getTaskerKit();
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	final This KitDatabase = taskerKit.KitDatabase;
+	final Map taskCallbacks = new ConcurrentHashMap();
+	final String RESULT_VARIABLE = "taskerkit_callback_id";
+	final String SINGLE_VARIABLE = "taskerkit_callback_single_id";
+	final String LOG_ID_VARIABLE = "taskerkit_recall_log_id";
+	final String TASK_VARIABLE = "taskerkit_task_name";
+	final String RECALL_TASK_NAME = "📦 Kit Simulate Task";
+	int DEFAULT_PRIORITY = 5;
+
+	boolean isCallbackValid(This callback) {
+		boolean hasSuccess = callback.namespace.getMethod("onSuccess", new Class[] { JavaCodeSceneV2Helper.class }) != null;
+		return hasSuccess;
+	}
+
+	Object getCallback(String id) {
+		if (taskCallbacks.containsKey(id)) {
+			return taskCallbacks.get(id);
+		}
+		return null;
+	}
+
+	String assignId(Object callback, Map variablesMap) {
+		String id = UUID.randomUUID().toString();
+		if (callback instanceof SingleSubject) {
+			variablesMap.put(SINGLE_VARIABLE, id);
+		} else if (callback instanceof This) {
+			variablesMap.put(RESULT_VARIABLE, id);
+		} else {
+			throw new JavaCodeException("Invalid callback");
+		}
+		taskCallbacks.put(id, callback);
+		return id;
+	}
+
+	void removeCallback(String id) {
+		taskCallbacks.remove(id);
+		return;
+	}
+
+	boolean callTaskBridge(String taskName, Map variablesMap, int priority, This callback) {
+		if (callback.logId != void) variablesMap.put(LOG_ID_VARIABLE, callback.logId);
+		variablesMap.put(TASK_VARIABLE, taskName);
+		result = tasker.callTask(RECALL_TASK_NAME, (HashMap) variablesMap, priority);
+	}
+
+	boolean hasJson(String lodId) {
+		String query = "SELECT 1 FROM variables WHERE (type & " + TaskerVariableInfo.TYPE_JSON + ") != 0 AND log_id = '" + logId + "'";
+		return !KitDatabase.isEmpty(query);
+	}
+
+	void callTask(String taskName, Map variablesMap, int priority, This callback) {
+		if (!isCallbackValid(callback)) {
+			throw new Exception("Callback is not valid. Missing onSuccess(JavaCodeSceneV2Helper) method");
+		}
+
+		if (variablesMap == null) {
+			variablesMap = new HashMap();
+		}
+		String id = assignId(callback, variablesMap);
+		boolean useBridge = callback.useBridge == void ? false : callback.useBridge;
+		if (useBridge) {
+			/*
+			 ! Tasker as of v6.7.8 can't set the variable structure from tasker.callTask
+			 * Use a task to call the actual task and set the structure via recallVariables()
+			 */
+			if (callback.logId != void && callback.logId != null) variablesMap.put(LOG_ID_VARIABLE, callback.logId);
+			variablesMap.put(TASK_VARIABLE, taskName);
+			result = tasker.callTask(RECALL_TASK_NAME, (HashMap) variablesMap, priority);
+		} else {
+			
+			boolean logHasJson;
+			boolean useFallback = callback.useFallback == void ? true : callback.useFallback;
+			Map newVar = new HashMap();
+			if (callback.logId != void && callback.logId != null) {
+				logHasJson = hasJson(callback.logId);
+				if (!logHasJson) {
+					String query = "SELECT name, value FROM variables WHERE log_id = '" + callback.logId + "'";
+					onNext(Map map) {
+						newVar.put(map.get("name"), map.get("value"));
+					}
+					taskerKit.KitDatabase.read(query, this);
+				}
+			}
+
+			if (!logHasJson || !useFallback) {
+				variablesMap.putAll(newVar);
+				result = tasker.callTask(taskName, (HashMap) variablesMap, priority);
+			} else {
+				result = callTaskBridge(taskName, variablesMap, priority, callback);
+			}
+		}
+
+		if (!result) {
+			removeCallback(id);
+			throw new Exception("Missing task: " + taskName);
+		}
+		return;
+	}
+
+	void callTask(String taskName, Map variablesMap, This callback) {
+		callTask(taskName, variablesMap, DEFAULT_PRIORITY, callback);
+	}
+
+	void callTask(String taskName, This callback) {
+		callTask(taskName, null, DEFAULT_PRIORITY, callback);
+	}
+
+	JavaCodeSceneV2Helper callTask(String taskName, Map variablesMap, int priority, long timeout) {
+		SingleSubject callback = SingleSubject.create();
+		if (variablesMap == null) {
+			variablesMap = new HashMap();
+		}
+		String id = assignId(callback, variablesMap);
+		boolean result = tasker.callTask(taskName, variablesMap, priority);
+		if (!result) {
+			removeCallback(id);
+			throw new Exception("Missing task: " + taskName);
+		}
+
+		try {
+			return callback.timeout(timeout, TimeUnit.MILLISECONDS).blockingGet();
+		} catch (Exception e) {
+			removeCallback(id);
+			throw new Exception("Timeout waiting for task: " + taskName);
+		}
+	}
+
+	JavaCodeSceneV2Helper callTask(String taskName, Map variablesMap, long timeout) {
+		return callTask(taskName, variablesMap, DEFAULT_PRIORITY, timeout);
+	}
+
+	JavaCodeSceneV2Helper callTask(String taskName, long timeout) {
+		return callTask(taskName, null, DEFAULT_PRIORITY, timeout);
+	}
+
+	JavaCodeSceneV2Helper callTask(String taskName) {
+		return callTask(taskName, null, DEFAULT_PRIORITY, 5000);
+	}
+
+	void fireCallback(String id, JavaCodeSceneV2Helper tasker) {
+		This callback = (This) getCallback(id);
+		removeCallback(id);
+		if (callback != null) {
+			callback.onSuccess(tasker);
+		}
+		return;
+	}
+
+	void fireSingleCallback(String id, JavaCodeSceneV2Helper tasker) {
+		SingleSubject callback = getCallback(id);
+		removeCallback(id);
+		if (callback != null) {
+			callback.onSuccess(tasker);
+		}
+		return;
+	}
+
+	void getResult() {
+		This result = this.caller;
+		String id = result.tasker.getVariable(RESULT_VARIABLE);
+		String singleId = result.tasker.getVariable(SINGLE_VARIABLE);
+		if (id != null) {
+			fireCallback(id, result.tasker);
+		} else if (singleId != null) {
+			fireSingleCallback(singleId, result.tasker);
+		} else {
+			tasker.showToast("Missing callback id");
+			throw new JavaCodeException("Missing callback id");
+		}
+
+		return;
+	}
+
+	void recallVariables() {
+		This result = this.caller;
+		String recallLogId = result.tasker.getVariable(LOG_ID_VARIABLE);
+		if (recallLogId != null) {
+			String query = "SELECT name, value FROM variables WHERE log_id = '" + recallLogId + "'";
+			onNext(Map map) {
+				result.tasker.setVariable(map.get("name"), map.get("value"), true);
+			}
+			taskerKit.KitDatabase.read(query, this);
+		}
+	}
+
+	This getEvaluateAction() {
+		return TaskForHelper.getEvaluateAction();
+	}
+
+	return this;
+}

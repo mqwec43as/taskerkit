@@ -1,0 +1,180 @@
+
+
+
+
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import bsh.This;
+import java.util.UUID;
+
+TaskerVariable() {
+    This TaskerVariableInfo = TaskerVariableInfo == void ? TaskerVariableInfo() : TaskerVariableInfo;
+    String name;
+	String baseName;
+    int type;
+    int scopeType;
+    int scopeId;
+    Object value;
+	int actionIndex;
+
+    void setName(String name) {
+		if (name == null) {
+			throw new JavaCodeException("name is null");
+		}
+
+		if (name.startsWith("%")) {
+			name = name.substring(1);
+		}
+
+		super.name = name;
+	}
+
+	void setValue(Object value) {
+		if (value == null) {
+			throw new JavaCodeException("value is null");
+		}
+		super.value = value;
+	}
+
+    void setType(int type) {
+        super.type = type;
+    }
+
+	void setUUID(UUID uuid) {
+		super.uuid = uuid;
+	}
+
+    void addType(int type) {
+        super.type |= type;
+    }
+
+    void removeType(int type) {
+        super.type &= ~type;
+    }
+
+	void setActionIndex(int actionIndex) {
+		this.actionIndex = actionIndex;
+	}
+
+    boolean isType(int type, boolean includeAll) {
+        if (includeAll) {
+            return (super.type & type) == type;
+        } else {
+            return (super.type & type) != 0;
+        }
+    }
+
+	boolean isType(int type) {
+		return isType(type, false);
+	}
+
+	boolean isLocal() {
+		return isType(TaskerVariableInfo.TYPE_LOCAL);
+	}
+
+	boolean isGlobal() {
+		return isType(TaskerVariableInfo.TYPE_GLOBAL);
+	}
+
+	boolean isTask() {
+		return isType(TaskerVariableInfo.TYPE_TASK);
+	}
+
+	boolean isProfile() {
+		return isType(TaskerVariableInfo.TYPE_PROFILE);
+	}
+
+	boolean isProject() {
+		return isType(TaskerVariableInfo.TYPE_PROJECT);
+	}
+
+	boolean isBuiltin() {
+		return isType(TaskerVariableInfo.TYPE_BUILTIN);
+	}
+
+	boolean isArray() {
+		return isType(TaskerVariableInfo.TYPE_ARRAY);
+	}
+
+	boolean isJson() {
+		return isType(TaskerVariableInfo.TYPE_JSON);
+	}
+
+	boolean isNormal() {
+		return isType(TaskerVariableInfo.TYPE_NORMAL);
+	}
+
+	boolean isByProfile() {
+		return isType(TaskerVariableInfo.TYPE_BY_PROFILE);
+	}
+
+	boolean isByOther() {
+		return isType(TaskerVariableInfo.TYPE_BY_OTHER);
+	}
+
+	boolean isRecalled() {
+		return isType(TaskerVariableInfo.TYPE_RECALLED);
+	}
+
+	boolean isNew() {
+		return isType(TaskerVariableInfo.TYPE_NEW);
+	}
+
+	boolean isUpdated() {
+		return isType(TaskerVariableInfo.TYPE_UPDATED);
+	}
+
+	boolean isDeleted() {
+		return isType(TaskerVariableInfo.TYPE_DELETED);
+	}
+
+	boolean isError() {
+		return isType(TaskerVariableInfo.TYPE_ERROR);
+	}
+
+    void setScope(int scopeType) {
+		super.scopeType = scopeType;
+        addType(scopeType);
+	}
+
+	void setScope(String scopeString) {
+		switch (scopeString) {
+			case TaskerVariableInfo.PROJECT_SCOPE_IDENTIFIER:
+                setScope(TaskerVariableInfo.TYPE_PROJECT);
+				break;
+			case TaskerVariableInfo.PROFILE_SCOPE_IDENTIFIER:
+                setScope(TaskerVariableInfo.TYPE_PROFILE);
+				break;
+			case TaskerVariableInfo.TASK_SCOPE_IDENTIFIER:
+                setScope(TaskerVariableInfo.TYPE_TASK);
+				break;
+		}
+	}
+
+	void setScopeId(int scopeId) {
+		super.scopeId = scopeId;
+	}
+
+	void setScopeId(String scopeString) {
+		int scopeId = Integer.parseInt(scopeString);
+		setScopeId(scopeId);
+	}
+
+	List getTypeAsList() {
+		return TaskerVariableInfo.getTypeAsList(super.type);
+	}
+
+	String[] getTypeAsString() {
+		return TaskerVariableInfo.getTypeAsString(super.type);
+	}
+
+	String getBaseName() {
+		if (super.baseName == null) {
+			super.baseName = TaskerVariableInfo.getBaseName(super.name);
+		}
+		return super.baseName;
+	}
+
+    return this;
+}

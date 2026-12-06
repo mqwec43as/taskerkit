@@ -1,0 +1,93 @@
+importCommands("taskerkit.utils");
+import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.util.Properties;
+import bsh.This;
+import org.json.JSONObject;
+import org.json.JSONArray;
+
+ModeAction(int taskId) {
+
+	This ModeInfo = ModeInfo();
+	This taskerKit = getTaskerKit();
+	int mode = ModeInfo.DEFAULT_LOG_MODE;
+	String recallLogId;
+	List callers = new ArrayList();
+	int clearBeforeRecall;
+
+	setMode(int mode) {
+		super.mode = mode;
+	}
+
+	setCallers(List callers) {
+		removeRecallLogId();
+		super.callers.clear();
+		super.callers.addAll(callers);
+	}
+
+	setRecallLogId(String logId) {
+		removeCallers();
+		super.recallLogId = logId;
+	}
+
+	removeRecallLogId() {
+		super.recallLogId = null;
+	}
+
+	removeCallers() {
+		super.callers.clear();
+	}
+
+	shouldClearBeforeRecall() {
+		return super.clearBeforeRecall == 1;
+	}
+
+	clearBeforeRecall(boolean clearBeforeRecall) {
+		super.clearBeforeRecall = clearBeforeRecall ? 1 : 0;
+	}
+
+	clearBeforeRecall(int clearBeforeRecall) {
+		super.clearBeforeRecall = clearBeforeRecall;
+	}
+
+	save() {
+		// task_id, mode, clear_before_recall, caller, recall_lod_id
+		Object[] row = new Object[] {
+			taskId,
+			mode,
+			clearBeforeRecall,
+			tasker.toJson(callers, true),
+			recallLogId
+		};
+		String rowData = taskerKit.KitDatabase.createRow(row);
+		String query = "INSERT INTO mode (task_id, mode, clear_before_recall, callers, recall_log_id) VALUES \n" + rowData + ";";
+		taskerKit.KitDatabase.write(query);
+	}
+
+	load(Map mode) {
+		setMode((int) mode.get("mode"));
+		setRecallLogId(mode.get("recall_log_id"));
+		clearBeforeRecall((int) mode.get("clear_before_recall"));
+		String jsonArray = mode.get("callers");
+		if (jsonArray != null) {
+			JSONArray callers = new JSONArray(jsonArray);
+			List callersList = new ArrayList();
+			for (int i = 0; i < callers.length(); i++) {
+				callersList.add(callers.get(i));
+			}
+			setCallers(callersList);
+		}
+	}
+
+	load() {
+		String query = "SELECT * FROM mode WHERE task_id = " + taskId;
+		List modes = taskerKit.KitDatabase.read(query);
+		if (modes.size() > 0) {
+			Map mode = modes.get(0);
+			load(mode);
+		}
+	}
+
+	return this;
+}

@@ -1,0 +1,176 @@
+
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable");
+
+        
+import android.content.Intent;
+import android.content.ComponentName;
+import bsh.This;
+import android.content.Context;
+import android.net.Uri;
+import androidx.core.content.FileProvider;
+import java.io.File;
+
+TaskernetManager() {
+    
+    final String IS_ADDED_STATEMENT = "SELECT 1 FROM taskernet WHERE user='%s'AND id='%s';";
+    final String GET_UPDATE_LIST_STATEMENT = "SELECT * FROM taskernet WHERE check_for_update=1";
+    final String UPDATE_CHECK_FOR_UPDATE_STATEMENT = "UPDATE taskernet SET check_for_update=%d WHERE user='%s' AND id='%s'";
+    final String IMPORT_XML_ACTIVIYTY = "com.joaomgcd.taskerm.datashare.import.ActivityImportTaskerDataFromXml";
+
+    This taskerKit = getTaskerKit();
+    final This TOP = this;    
+    This KitDatabase = taskerKit.KitDatabase;
+    This taskernetTable = KitDatabase.DatabaseInfo.getTable("taskernet");
+    long delay = 1000;
+
+    String getTaskernetUrl(String text) {
+        Pattern pattern = Pattern.compile("(taskernet.com/shares/\\?user=[\\w%]+&id=[\\w%:+]+)");
+        Matcher matcher = pattern.matcher(text);
+        if (matcher.find()) {
+            String url = matcher.group(1);
+            taskernetUrl = "https://" + url;
+            return taskernetUrl;
+        } else {
+            throw new Exception("Invalid Taskernet URL");
+        }
+    }
+
+    boolean isAdded(This taskernet) {
+        String query = IS_ADDED_STATEMENT.formatted(new String[] { taskernet.user, taskernet.id });
+        return !KitDatabase.isEmpty(query);
+    }
+
+    boolean isAdded(String url) {
+        This taskernet = TaskernetExtractor();
+        taskernet.setUrl(url);
+        return isAdded(taskernet);
+    }
+
+    void updateTaskernet(This taskernet) {
+        String query = "INSERT INTO taskernet " + taskernetTable.columnText + " VALUES \n";
+        if (taskernet.updateTime == 0) {
+            taskernet.getInformation();
+        }
+        Object[] data = new Object[] {
+            taskernet.user,
+            taskernet.id,
+            taskernet.url,
+            taskernet.fileName,
+            taskernet.type,
+            taskernet.description,
+            taskernet.updateTime,
+            taskernet.viewCount,
+            taskernet.downloadCount,
+            taskernet.extension,
+            taskernet.details,
+            taskernet.checkUpdate
+        };
+        String values = KitDatabase.createRow(data) + taskernetTable.conflictText;
+        KitDatabase.write(query + values);
+    }
+
+    void setCheckForUpdate(This taskernet, boolean checkForUpdate) {
+        taskernet.checkUpdate = checkForUpdate ? 1 : 0;
+        String query = UPDATE_CHECK_FOR_UPDATE_STATEMENT.formatted(new Object[] { taskernet.checkUpdate, taskernet.user, taskernet.id });
+        KitDatabase.write(query);
+    }
+
+    void addTaskernet(String url, String details, boolean checkForUpdate) {
+        This taskernet = TaskernetExtractor();
+        taskernet.setUrl(url);
+        if (isAdded(taskernet)) {
+            return;
+        }
+        taskernet.getInformation();
+        taskernet.setDetails(details);
+        taskernet.checkForUpdate(checkForUpdate);
+        updateTaskernet(taskernet);
+    }
+
+    void addTaskernet(This taskernet) {
+        if (!taskernet.hasInformationData()) {
+            throw new Exception("Information is not loaded");
+        }
+
+        updateTaskernet(taskernet);
+    }
+
+    List getUpdateTaskernetList() {
+        List taskernetList = new ArrayList();
+        onNext(Map map) {
+            This taskernet = TaskernetExtractor();
+            taskernet.setUser(map.get("user"));
+            taskernet.setId(map.get("id"));
+            taskernet.updateTime = (long) map.get("update_time");
+            taskernet.details = map.get("details");
+            taskernet.setUrl(map.get("url"));
+            taskernetList.add(taskernet);
+        }
+        KitDatabase.read(GET_UPDATE_LIST_STATEMENT, this);
+        return taskernetList;
+    }
+
+    Item(This taskernet) {
+        Map map = new HashMap();
+        map.put("user", taskernet.user);
+        map.put("id", taskernet.id);
+        map.put("name", taskernet.fileName);
+        map.put("type", taskernet.type);
+        map.put("description", taskernet.description);
+        map.put("update_time", taskernet.updateTime);
+        map.put("view_count", taskernet.viewCount);
+        map.put("download_count", taskernet.downloadCount);
+        map.put("extension", taskernet.extension);
+        map.put("details", taskernet.details);
+        map.put("file_path", taskernet.filePath);
+        map.put("check_for_update", taskernet.checkUpdate == 1);
+        map.put("url", taskernet.url);
+        return map;
+    }
+
+    List getUpdatedList(boolean updateDataBase) {
+        List taskernets = getUpdateTaskernetList();
+        List updated = new ArrayList();
+        for (This taskernet : taskernets) {
+            long oldTime = taskernet.updateTime;
+            taskernet.getInformation();
+            if (oldTime >= taskernet.updateTime) {
+                continue;
+            }
+            updated.add(taskernet);
+            Thread.sleep(delay);
+        }
+        if (updateDataBase && !updated.isEmpty()) {
+            List success = new ArrayList();
+            for (This taskernet : updated) {
+                try {
+                    taskernet.loadShare();
+                    taskernet.saveTo(taskerKit.ENV_PATH + "/taskerkit/.taskernet/" + taskernet.extension );
+                    updateTaskernet(taskernet);
+                    success.add(Item(taskernet));
+                } catch(e) {
+                    log(e.getMessage(), TOP);
+                }
+            }
+            tasker.sendCommand("taskernetUpdate=:=" + tasker.toJson(success));
+        }
+        return updated;
+    }
+
+    void importFile(String filePath) {
+        File file = new File(filePath);
+        Uri uri = FileProvider.getUriForFile(
+            context,
+            context.packageName + ".fileprovider",
+            file
+        );
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ComponentName component = new ComponentName(context.packageName, IMPORT_XML_ACTIVIYTY);
+        intent.setComponent(component);
+        context.startActivity(intent);
+    }
+
+    return this;
+}

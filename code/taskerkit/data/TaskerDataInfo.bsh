@@ -1,0 +1,71 @@
+importCommands("actions.file");
+importCommands("taskerkit.utils");
+
+import org.json.JSONObject;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+TaskerDataInfo() {
+
+	Map structure = new HashMap();
+	This taskerKit = getTaskerKit();
+	This KitInfo = taskerKit.KitInfo;
+	final String KEY_ACTION = "actions";
+	final String KEY_EVENT = "events";
+	final String KEY_STATE = "state";
+
+	String get(String type, int code) {
+		Map itemJson = structure.getOrDefault(type, new HashMap());
+		return itemJson.get(code);
+	}
+
+	String getActionName(int code) {
+		return get(KEY_ACTION, code);
+	}
+
+	String getEventName(int code) {
+		return get(KEY_EVENT, code);
+	}
+
+	String getStateName(int code) {
+		return get(KEY_STATE, code);
+	}
+
+	public List getAllKeys(JSONObject json) {
+		List keysList = new ArrayList();
+		try {
+			Iterator keys = json.keys();
+			while (keys.hasNext()) {
+				String key = keys.next();
+				keysList.add(key);
+				Object value = json.get(key);
+			}
+		} catch (JSONException e) {}
+		return keysList;
+	}
+
+	void load() {
+		String jsonStr = readFile(KitInfo.STRUCTURE_FILE_PATH);
+		JSONObject json = new JSONObject(jsonStr);
+		List types = getAllKeys(json);
+		for (String type: types) {
+			JSONObject itemJson = json.get(type);
+			List codes = getAllKeys(itemJson);
+			Map items = structure.get(type);
+			if (items == null) {
+				items = new HashMap();
+				structure.put(type, items);
+			}
+			for (String codeStr: codes) {
+				int code = Integer.parseInt(codeStr);
+				String name = itemJson.get(codeStr);
+				items.put(code, name);
+			}
+		}
+	}
+
+	return this;
+}

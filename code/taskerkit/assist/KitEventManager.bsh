@@ -1,0 +1,284 @@
+importCommands("taskerkit.variable");
+importCommands("taskerkit.utils");
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit.accessibility.interact");
+importCommands("taskerkit.task");
+importCommands("taskerkit.action");
+
+import bsh.This;
+
+KitEventManager(This assistBar) {
+	final This TOP = this;
+	This taskerKit = getTaskerKit();
+	This screenInfo = ScreenInfo();
+	This SavedVariablesManager = taskerKit.SavedVariablesManager;
+	This TaskerActivity = taskerKit.KitInfo.TaskerActivity;
+
+	This liveDialog;
+	This savedVarsDialog;
+	This varDialog;
+	This latestOmniInfo;
+	This jsonReader;
+	This taskerEditor = TaskerEditor();
+	This eventDialog;
+	taskerEditor.setFocusMode(true);
+	This liveMenu;
+	This universalActionMenu = UniversalActionMenu(assistBar);
+
+	void openTaskVariables(int taskId) {
+		showToast("Opening saved vars");
+		savedListener() {
+			onSavedVariablesSelected(This listDialog, This savedVarsInfo, boolean longClick) {
+				openVariableDialog(savedVarsInfo, true, false);
+			}
+			onCancel(This listDialog) {
+				listDialog.remove();
+			}
+			return this;
+		}
+		savedVarsDialog = TaskSavedVariablesDialog(taskId);
+		savedVarsDialog.setListener(savedListener());
+		savedVarsDialog.toggle();
+	}
+
+	boolean isKeyboardVisible() {
+		return context.getSystemService("input_method").getInputMethodWindowVisibleHeight() > 0;
+	}
+
+	void openVariableDialog(This savedVarsInfo, boolean force, boolean withFocus) {
+		variableListener() {
+			onJsonPathSelected(This dialog, This jsonDialog, This path, boolean longClick) {
+				Runnable focusEvent = new Runnable() {
+					run() {
+						tempVar() {
+							String name = path.syntax;
+							String value = path.syntax;
+							return this;
+						}
+						dialog.fireFocusEvent(tempVar(), false);
+					}
+				};
+				taskerKit.execute(focusEvent);
+			}
+
+			onVariableSelected(This dialog, This clickVar, boolean longClick) {
+				Runnable focusEvent = new Runnable() {
+					run() {
+						dialog.fireFocusEvent(clickVar, longClick);
+					}
+				};
+				taskerKit.execute(focusEvent);
+			}
+
+			onCancel(This dialog) {
+				dialog.remove();
+			}
+
+			return this;
+		}
+
+		openNewVarDialog() {
+			varDialog = VariablesDialog(savedVarsInfo);
+			varDialog.setHandleJson(true);
+			varDialog.setFocusMode(withFocus);
+			varDialog.setListener(variableListener());
+		}
+
+		if (varDialog == null || force) {
+			try {
+				openNewVarDialog();
+			} catch (e) {
+				log(e.getMessage(), "ERROR", TOP);
+			}
+		} else {
+			boolean isMatch = varDialog.savedVarsInfo.taskId == taskId && varDialog.savedVarsInfo.logId == savedVarsInfo.logId;
+			if (!isMatch) {
+				try {
+					openNewVarDialog();
+				} catch (e) {
+					log(e.getMessage(), "ERROR", TOP);
+				}
+			}
+		}
+		if (varDialog.isShowing()) varDialog.remove();
+		else varDialog.show();
+	}
+
+	void openVariableDialog(int taskId, boolean withFocus) {
+		try {
+			This savedVarsInfo = SavedVariablesManager.getLatestSavedLogInfo(taskId);
+			if (savedVarsInfo == null) {
+				showToast("Task has no saved variables");
+				return;
+			} else {
+				showToast("Opening variables for " + savedVarsInfo.getFlexibleTaskName());
+			}
+			openVariableDialog(savedVarsInfo, false, withFocus);
+		} catch (e) {
+			log(e.getMessage(), "ERROR", TOP);
+		}
+	}
+
+	void openTaskerEditor(int taskId) {
+		try {
+			taskerEditor.setReferenceTaskId(taskId, true);
+			taskerEditor.toggle();
+			return;
+		} catch (e) {
+			log(e.getMessage(), "ERROR", TOP);
+			showToast(e.getMessage());
+		}
+	}
+
+	void openNewLiveDialog() {
+		if (liveDialog != null) {
+			liveDialog.remove();
+		}
+		liveDialog = LiveVariablesDialog();
+		liveDialog.load();
+		// liveDialog.setFocusMode(true);
+		liveDialog.show();
+	}
+
+	/*
+	 ! Will be changed later on to support flagging #new, #updated variables
+	 */
+	void openLiveDialog() {
+		if (liveDialog == null) {
+			openNewLiveDialog();
+		} else {
+			if (liveDialog.isActionIndexChanged()) {
+				liveDialog.remove();
+				openNewLiveDialog();
+			} else {
+				liveDialog.toggle();
+			}
+		}
+	}
+
+	void createLiveMenu() {
+		if (liveMenu == null) {
+			liveMenu = LiveMenu();
+		}
+	}
+
+	void openLiveMenu() {
+		createLiveMenu();
+		liveMenu.toggle();
+	}
+
+	void blockLiveMenu(long timeout) {
+		if (liveMenu != null) liveMenu.block(timeout);
+	}
+
+	void clearLiveDialog() {
+		if (liveDialog != null) {
+			liveDialog.remove();
+		}
+		liveDialog = null;
+	}
+
+	void clearLiveMenu() {
+		if (liveMenu != null) {
+			liveMenu.remove();
+			liveMenu.unblock();
+		}
+		liveMenu = null;
+	}
+
+	void clearLiveMode() {
+		clearLiveDialog();
+		clearLiveMenu();
+		taskerKit.currentAction = null;
+		if (taskerEditor != null && taskerEditor.isShowing()) {
+			taskerEditor.remove();
+		}
+	}
+
+	void omniEvent(boolean longPress) {
+		onSuccess(This info) {
+			super.latestOmniInfo = info;
+			try {
+				switch (info.className) {
+					case TaskerActivity.MACRO_EDIT_COMPONENT:
+						info.getExtras();
+						int taskId = info.extras.get("tid");
+						if (longPress) {
+							openTaskVariables(taskId);
+						} else {
+							openVariableDialog(taskId, false);
+						}
+						break;
+					case TaskerActivity.ACTION_EDIT_COMPONENT:
+						info.getExtras();
+						int taskId = info.extras.get("tid");
+						if (longPress) {
+							openTaskerEditor(taskId);
+						} else {
+							openVariableDialog(taskId, true);
+						}
+						break;
+					default:
+						int taskId = -1;
+						if (longPress) {
+							openTaskerEditor(taskId);
+						} else {
+							openTaskVariables(taskId);
+						}
+						break;
+				}
+			} catch (e) {
+				log(e.getMessage(), "ERROR", TOP);
+			}
+
+		}
+		screenInfo.read(this);
+	}
+
+	void handleEvent(boolean longPress) {
+		onSuccess(This info) {
+			try {
+				boolean inTasker = info.packageName.equals(context.getPackageName());
+
+				if (!longPress) {
+					universalActionMenu.toggle();
+					universalActionMenu.setScreenInfo(info);
+					return;
+				}
+
+				switch (info.className) {
+					case TaskerActivity.MACRO_EDIT_COMPONENT:
+						if (!isAccessibiiltiyServiceEnabled()) break;
+						showToast("Adding log");
+						addLogging();
+						break;
+					case TaskerActivity.ACTION_EDIT_COMPONENT:
+						break;
+					case TaskerActivity.MAIN_COMPONENT:
+						break;
+					case TaskerActivity.EVENT_EDIT_COMPONENT:
+						if (isAccessibiiltiyServiceEnabled() && TaskerActivity.isCommandEvent(info)) {
+							openCommandEventDialog();
+						}
+						break;
+					default:
+						break;
+				}
+			} catch (e) {
+				log(e.getMessage(), "ERROR", TOP);
+			}
+		}
+		screenInfo.read(this);
+	}
+
+	openCommandEventDialog() {
+		if (eventDialog == null) {
+			eventDialog = CommandEventDialog();
+		}
+		eventDialog.show();
+	}
+
+	return this;
+}

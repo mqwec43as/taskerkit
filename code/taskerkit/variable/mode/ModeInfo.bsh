@@ -1,0 +1,51 @@
+importCommands("taskerkit.utils");
+import bsh.This;
+
+ModeInfo() {
+    This taskerKit = getTaskerKit();
+    final String ICON_PATH = taskerKit.RES_PATH + "/mode/";
+    // * Log when task is not called manually and recall when manually called
+    final int DEFAULT_LOG_MODE = 1 << 0;
+    final String DEFAUL_LOG_MODE_STR = "Default";
+    final String DEFAULT_LOG_MODE_ICON = "settings_backup_restore";
+
+    // * Always log
+    final int ALWAYS_LOG_MODE = 1 << 1;
+    final String ALWAYS_LOG_MODE_STR = "Always log";
+    final String ALWAYS_LOG_MODE_ICON = "history_2";
+
+    // * Log when task i manuall called;
+    final int MANUAL_MODE = 1 << 2;
+    final String MANUAL_MODE_STR = "Manual";
+    final String MANUAL_MODE_ICON = "motion_play";
+
+    final int ACTION_NONE = 0;
+    final int ACTION_LOG = 1;
+    final int ACTION_RECALL = 2;
+
+    String getModeString(int mode) {
+        if (mode == DEFAULT_LOG_MODE) {
+            return DEFAUL_LOG_MODE_STR;
+        } else if (mode == ALWAYS_LOG_MODE) {
+            return ALWAYS_LOG_MODE_STR;
+        } else if (mode == MANUAL_MODE) {
+            return MANUAL_MODE_STR;
+        } else {
+            throw new Exception("Invalid mode");
+        }
+    }
+
+    int getModeInteger(String mode) {
+        if (mode == DEFAUL_LOG_MODE_STR) {
+            return DEFAULT_LOG_MODE;
+        } else if (mode == ALWAYS_LOG_MODE_STR) {
+            return ALWAYS_LOG_MODE;
+        } else if (mode == MANUAL_MODE_STR) {
+            return MANUAL_MODE;
+        } else {
+            throw new Exception("Invalid mode");
+        }
+    }
+
+    return this;
+}

@@ -1,0 +1,3 @@
+back() {
+	getService().performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+}

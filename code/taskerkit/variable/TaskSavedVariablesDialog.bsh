@@ -1,0 +1,165 @@
+
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable.saved");
+importCommands("view.material.dialog");
+
+import bsh.This;
+
+TaskSavedVariablesDialog(int taskId) {
+    final This DIALOG = this;
+    This taskerKit = getTaskerKit();
+    taskerKit.addView(DIALOG);
+    This SavedVariablesManager = taskerKit.SavedVariablesManager;
+    List savedVarsInfos = SavedVariablesManager.getSavedLogInfos(taskId);
+    List logs = new ArrayList();
+    long initialTime = System.currentTimeMillis();
+    This listener;
+    boolean longFormat = true;
+
+    // * time in MILLISECONDS since epoch, turn to 1 string format, e.g 1h ago 30m ago etc 2d ago etc
+
+    for (This saved: savedVarsInfos) {
+        item() {
+            int index = saved.actionIndex + 1;
+            String title = saved.getFlexibleTaskName();
+            String timestamp; 
+            if (longFormat) {
+                timestamp = saved.getTimeStampFormat() + " " + saved.getRelativeTimeStamp();
+            } else {
+                timestamp = saved.getRelativeTimeStamp();
+            }
+            String subtitle = " " + timestamp + "\n" + saved.count + "vars " +  " @" + index;
+            subtitle +="\n" + String.join(" < ", saved.getCallers());
+            This savedVarsInfo = saved;
+            String[] tags = null;
+            List tagList = new ArrayList();
+            String type = saved.getCallerType();
+            if (type != null) {
+                tagList.add("by " + type);
+            }
+
+            if (saved.isRecalled()) {
+                tagList.add("#recalled");
+            } else {
+                tagList.add("#tasker");
+            }
+
+            if (saved.hasMonitor()) {
+                tagList.add("has monitor");
+            }
+
+            if (saved.hasError()) tagList.add("has error");
+
+            if (!tagList.isEmpty()) {
+                tags = tagList.toArray(new String[0]);
+            }
+
+            return this;
+        }
+        logs.add(item());
+    }
+
+    hasChanged() {
+        int currentSize = savedVarsInfos.size();
+        int newSize = SavedVariablesManager.getSavedLogInfoSize(taskId);
+        return currentSize != newSize;
+    }
+
+    getSavedLogInfos() {
+        return savedVarsInfos;
+    }
+
+    setListener(This listener) {
+
+        hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            if (listener != null) {
+                return listener.namespace.getMethod(methodName, classes) != null;
+            }
+            return false;
+        }
+
+        if (!hasMethod("onSavedVariablesSelected", new Class[] {This.class, This.class, boolean.class})) {
+            throw new Exception("Listener must implement onSavedVariablesSelected(This listDialog, This savedVarsInfo, boolean longClick)");
+        }
+
+        if (!hasMethod("onCancel", new Class[] {This.class})) {
+            throw new Exception("Listener must implement onCancel(This listDialog)");
+        }
+        
+        super.listener = listener;
+    }
+
+    secondListener() {
+        onSavedVariablesSelected(This listDialog, This savedVarsInfo, boolean longClick) {
+            if (listener !=null) {
+                listDialog.remove();
+                listener.onSavedVariablesSelected(DIALOG, savedVarsInfo, longClick);
+            } else {
+                This varDialog = VariablesDialog(savedVarsInfo);
+                varDialog.setHandleJson(true);
+                varDialog.show();
+                listDialog.remove();
+            }
+        }
+
+        onCancel(This listDialog) {
+            listDialog.remove();
+        }
+        return this;
+    }
+
+    dialog() {
+        String title = "Saved logs for #" + taskId;
+        String text = "#" + taskId + " has " + savedVarsInfos.size() + " saved logs";
+        if (taskId == -1) {
+            title = "Saved logs for all tasks";
+            text = "Long press to view saved logs for a specific task";
+        }
+        List itemList = new ArrayList();
+        itemList.addAll(logs);
+        boolean removeManually = true;
+        boolean bottomFilter = true;
+        boolean useTags = true;
+        float dimAmount = 0.5f;
+        boolean showFilter = itemList.size() > 5;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+
+        onSuccess(This listDialog, This item) {
+            if (taskId == -1 && item.longClick) {
+                This secondDialog = TaskSavedVariablesDialog(item.savedVarsInfo.taskId);
+                secondDialog.setListener(secondListener());
+                secondDialog.show();
+                return;
+            }
+
+            if (listener !=null) {
+                listener.onSavedVariablesSelected(DIALOG, item.savedVarsInfo, item.longClick);
+            } else {
+                This varDialog = VariablesDialog(item.savedVarsInfo);
+                varDialog.setHandleJson(true);
+                varDialog.show();
+            }
+        }
+
+        onCancel(This listDialog) {
+            if (listener !=null) {
+                listener.onCancel(DIALOG);
+            }
+        }
+        
+        onDestroyed(This listDialog) {
+            taskerKit.removeView(DIALOG);
+        }
+
+        onError(This dialog, Object error) {
+            log(error.getMessage(), "ERROR", DIALOG);
+        }
+        
+        return this;
+    }
+
+    This listDialog = ListDialog(dialog(), this);
+
+    return this;
+}

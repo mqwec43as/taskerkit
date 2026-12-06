@@ -1,0 +1,115 @@
+importCommands("taskerkit.utils");
+
+import bsh.This; 
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+import com.joaomgcd.taskerm.action.java.TaskForHelper;
+
+RecallOption() {
+    
+    final int NONE = 0;
+    final int DEFAULT = 1;
+    final int TASK_VARIABLES = 2;
+    final int SAVED_VARIABLES = 3;
+    This taskerKit = getTaskerKit();
+    This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+    This SavedVariablesManager = taskerKit.SavedVariablesManager;
+	This recallSource;
+    TaskForHelper task;
+    This taskInfo;
+    int sourceType = NONE;
+
+	boolean isDefault() {
+		return recallSource == null;
+	}
+
+    boolean checkSource() {
+        if (recallSource == null) {
+            throw new Exception("No recall source");
+        }
+    }
+
+    boolean isSourceFromSavedVars() {
+        return !isDefault() && recallSource.namespace.name.equals("SavedVariablesInfo");
+    }
+
+    boolean isSourceTaskVariables() {
+        return !isDefault() && recallSource.namespace.name.equals("TaskVariables");
+    }
+
+    void setRecallSource(This recallSource) {
+        super.recallSource = recallSource;
+        if (isSourceFromSavedVars()) {
+            super.sourceType = SAVED_VARIABLES;
+        } else if (isSourceTaskVariables()) {
+            super.sourceType = TASK_VARIABLES;
+        }
+        bind(super, recallSource.namespace);
+    }
+
+    void useDefaultSource() {
+        super.sourceType = DEFAULT;
+        super.recallSource = null;
+    }   
+
+    void setTask(TaskForHelper task) {
+        super.task = task;
+    }
+
+    void setTask(This taskInfo) {
+        super.taskInfo = taskInfo;
+    }
+
+	String getRecallText() {
+        switch(sourceType) {
+            case NONE:
+                return "None";
+            case DEFAULT:
+            case SAVED_VARIABLES:
+                return getSource().getSavedName();
+            case TASK_VARIABLES:
+                return getSource().getFlexibleTaskName();
+        }
+	}
+
+    int getTaskId() {
+        if (taskInfo != null) {
+            return taskInfo.id;
+        } else if (task != null) {
+            return task.taskId;
+        }
+    }
+
+    This getSource() {
+        switch(sourceType) {
+            case DEFAULT:
+                if (recallSource == null) {
+                    recallSource = SavedVariablesManager.getLatestSavedLogInfo(getTaskId(), true, -1);
+                }
+                return recallSource;
+            case TASK_VARIABLES:
+            case SAVED_VARIABLES:
+                return recallSource;
+            case NONE:
+                return null;
+        }
+    }
+
+    void feedVariablesTo(JavaCodeSceneV2Helper target, int flags) {
+        switch(sourceType) {
+            case DEFAULT:
+                getSource().setVariablesTo(target, flags);
+                break;
+            case TASK_VARIABLES:
+                getSource().load();
+                for (This var: getSource().getVariables()) {
+                    target.setVariable(var.name, var.value, true);
+                }
+                break;
+            case SAVED_VARIABLES:
+                getSource().setVariablesTo(target, flags);
+                break;
+        }
+    }
+
+	return this;
+}

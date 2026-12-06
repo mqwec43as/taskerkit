@@ -1,0 +1,101 @@
+import bsh.This;
+import com.joaomgcd.taskerm.action.java.JavaCodeSceneV2Helper;
+
+importCommands("taskerkit.utils");
+
+TaskInfo(String name, int id) {
+	This taskerKit = getTaskerKit();
+    This KitInfo = taskerKit.KitInfo;
+	This TaskerActivity = KitInfo.TaskerActivity;
+    This KitDatabase = taskerKit.KitDatabase;
+	This ModeManager = taskerKit.ModeManager;
+    This BlockManager = taskerKit.BlockManager;
+	This ModeInfo = taskerKit.ModeInfo;
+	Map mode = new HashMap();
+
+	boolean showLiveHelper;
+
+	void setName(String name) {
+		super.name = name;
+	}
+
+	void setId(int id) {
+		super.id = id;
+	}
+
+	void setLogMode(int mode) {
+		ModeManager.setLogMode(id, mode);
+	}
+
+	void setLiveHelper(int helper) {
+		ModeManager.setLiveHelper(id, helper);
+	}
+
+	boolean isShowingLiveHelper() {
+		return ModeManager.isShowingLiveHelper(id);
+	}
+
+	boolean isBlocked() {
+		return BlockManager.isTaskBlocked(super);
+	}
+
+	int getLogMode() {
+		return ModeManager.getLogMode(id);
+	}
+
+	void block() {
+		BlockManager.block(super);
+		BlockManager.refresh();
+	}
+
+	void unblock() {
+		BlockManager.unblock(super);
+		BlockManager.refresh();
+	}
+
+	void load() {
+		ModeManager.refreshTask(id);
+	}
+
+	void save() {
+		ModeManager.saveTask(id);
+	}
+
+	boolean isAnonymous() {
+		if (name == null && id != 0) {
+			return true;
+		} else {
+			return "Anonymous".equals(name);
+		}
+	}
+
+	void setFromScreenInfo(This info) {
+		if (TaskerActivity.isMacroEdit(info)) {
+			super.id = info.getExtras().get("tid");
+			super.name = info.getTexts().getLast();
+		} else {
+			throw new JavaCodeException("Invalid info. Must be MacroEdit");
+		}
+	}
+
+	void setFromTasker(JavaCodeSceneV2Helper target) {
+		super.id = target.task.taskId;
+		super.name = target.task.name;
+	}
+
+	String getTaskName() {
+		if (name != null && isAnonymous()) {
+			return "Task " + id;
+		} else if (name != null) {
+			return name;
+		} else {
+			return "Task " + id;
+		}
+	}
+
+	return this;
+}
+
+TaskInfo() {
+	return TaskInfo(null, -1);
+}

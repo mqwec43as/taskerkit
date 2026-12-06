@@ -1,0 +1,67 @@
+import com.joaomgcd.taskerm.action.java.ClassImplementation;
+import bsh.This;
+import java.util.concurrent.Callable;
+import java.util.List;
+import java.util.Map;
+import android.content.Context;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+/*
+ * Wraps a ClassImplementation around SQLiteOpenHelper.class
+ * and dispatches incoming method invocations to matching method
+ * names defined on the BeanShell implementation 'bsh.This'.
+
+ * @params <Context> context Application context
+ * @params <String> name Database name
+ * @params <int> version Database version
+ * @params <bsh.This> implementation BeanShell scripted object containing callback logic
+ * 
+ * @return <SQLiteOpenHelper>
+ */
+SQLiteOpenHelper MySQLiteOpenHelper(Context context, String name, int version, This implementation) {
+	Class[] constructorTypes = new Class[]{ Context.class, String.class, SQLiteDatabase.CursorFactory.class, int.class };
+	Object[] constructorArgs = new Object[]{ context, name, null, version };
+	
+	ClassImplementation handler = new ClassImplementation() {
+		run(Callable superCaller, String methodName, Object[] args) {
+			
+			switch (methodName) {
+				/*
+				 * Called when the database is created for the first time.
+				 * @param db The database.
+				 */
+				case "onCreate":
+				/*
+				 * Called when the database needs to be upgraded.
+				 * @param db The database.
+				 * @param oldVersion The old database version.
+				 * @param newVersion The new database version.
+				 */
+				case "onUpgrade":
+				/*
+				 * Called when the database needs to be downgraded.
+				 * @param db The database.
+				 * @param oldVersion The old database version.
+				 * @param newVersion The new database version.
+				 */
+				case "onDowngrade":
+				/*
+				 * Called when the database has been opened.
+				 * @param db The database.
+				 */
+				case "onOpen":
+				/*
+				 * Called when the database connection is being configured.
+				 * @param db The database.
+				 */
+				case "onConfigure":
+					implementation.invokeMethod(methodName, args);
+					return;
+				default:
+					return superCaller.call();
+			}
+		}
+	};
+	return (SQLiteOpenHelper) tasker.implementClass(SQLiteOpenHelper.class, handler, constructorTypes, constructorArgs);
+}

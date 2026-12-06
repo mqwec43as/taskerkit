@@ -1,0 +1,365 @@
+importCommands("taskerkit.utils");
+importCommands("taskerkit.variable.saved");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit.assist");
+
+import bsh.This;
+import org.json.JSONObject;
+import org.json.JSONArray;
+
+VariablesDialog(This sourceObject) {
+	This savedVarsInfo;
+	This sourceTaskVariables;
+
+	switch(sourceObject.namespace.name) {
+		case "SavedVariablesInfo":
+			savedVarsInfo = sourceObject;
+			break;
+		case "TaskVariables":
+			sourceTaskVariables = sourceObject;
+			break;
+		default:
+			throw new Exception("Invalid source object. Must be SavedVariablesInfo or TaskVariables.");
+			break;
+	}
+
+	final This DIALOG = this;
+	This taskerKit = getTaskerKit();
+	taskerKit.addView(this);
+	List taskVariables = new ArrayList();
+	This TaskerVariableInfo = taskerKit.TaskerVariableInfo;
+	This TaskVariableMonitor = taskerKit.TaskVariableMonitor;
+	This listener;
+	This dialogConfig;
+	This listDialog;
+	This focusManager;
+	This jsonDialog;
+	boolean focusMode;
+	boolean isHandlingJson;
+
+	if (savedVarsInfo != null) {
+		taskVariables = savedVarsInfo.getSavedLog();
+	} else if (sourceTaskVariables != null) {
+		taskVariables = sourceTaskVariables.getVariables();
+	}
+
+	int getTaskId() {
+		if (savedVarsInfo != null) {
+			return savedVarsInfo.taskId;
+		} else if (sourceTaskVariables != null) {
+			return sourceTaskVariables.task.taskId;
+		} else {
+			return 0;
+		}
+	}
+
+	String truncate(String input, int maxLength) {
+		if (input.length() <= maxLength) {
+			return input;
+		}
+		return input.substring(0, maxLength - 3) + "...";
+	}
+
+	void setListener(This listener) {
+		hasMethod(String methodName, Class[] classes) {
+			if (classes == null) classes = new Class[] {};
+			if (listener != null) {
+				return listener.namespace.getMethod(methodName, classes) != null;
+			}
+			return false;
+		}
+
+		if (!hasMethod("onVariableSelected", new Class[] { This.class, This.class, boolean.class })) {
+			throw new Exception("Listener must implement onVariableSelected(This listDialog, This variable, boolean longClick)");
+		}
+
+		if (!hasMethod("onCancel", new Class[] { This.class })) {
+			throw new Exception("Listener must implement onCancel(This listDialog)");
+		}
+
+		if (isHandlingJson) {
+			if (!hasMethod("onJsonPathSelected", new Class[] { This.class, This.class, This.class, boolean.class })) {
+				throw new Exception("Listener must implement onJsonPathSelected(This varDialog, This listDialog, This path, boolean longClick)");
+			}
+		}
+
+		super.listener = listener;
+	}
+
+	void setFocusMode(boolean mode) {
+		if (mode) {
+			super.focusMode = true;
+			focusManager = FocusManager();
+		} else {
+			super.focusMode = false;
+			focusManager = null;
+		}
+	}
+
+	void setHandleJson(boolean jsonMode) {
+		super.isHandlingJson = jsonMode;
+		if (listener != null && jsonMode) {
+			if (!hasMethod("onJsonPathSelected", new Class[] { This.class, This.class, This.class, boolean.class })) {
+				throw new Exception("Listener must implement onJsonPathSelected(This varDialog, This listDialog, This path, boolean longClick)");
+			}
+		}
+	}
+
+	void setText(String text) {
+		if (focusMode) {
+			focusManager.setTextToField(text, false);
+		}
+	}
+
+	void fireFocusEvent(This variable, boolean longClick) {
+		String text = variable.name;
+		if (!text.startsWith("%")) {
+			text = "%" + text;
+		}
+
+		String notice = "Copied " + text + " to clipboard";
+		if (longClick) {
+			text = variable.value;
+			notice = "Copied value to clipboard";
+		}
+
+		if (focusMode) {
+			DIALOG.remove();
+			DIALOG.setText(text);
+		} else {
+			setClipboard(text);
+		}
+		
+	}
+
+	void clearJsonDialog() {
+		if (super.jsonDialog != null) {
+			super.jsonDialog.remove();
+			super.jsonDialog = null;
+		}
+	}
+
+	void openJsonDialog(This var) {
+		if (!var.isJson()) {
+			showToast("Not a json");
+			return;
+		}
+		
+		jsonListener() {
+			onPathSelected(This jsonDialog, This path, boolean longClick) {
+				if (listener != null) {
+					listener.onJsonPathSelected(DIALOG, jsonDialog, path, longClick);
+					return;
+				}
+				// * Default behaviour is to close all dialogs when in focus mode
+				if (focusMode) {
+					jsonDialog.remove();
+					DIALOG.remove();
+				}
+				Runnable focusEvent = new Runnable() {
+					run() {
+						TempVar() {
+							String name = path.syntax;
+							String value = path.syntax;
+							return this;
+						}
+						fireFocusEvent(TempVar(), false);
+					}
+				};
+				taskerKit.execute(focusEvent);
+			}
+			onCancel(This jsonDialog) {
+				clearJsonDialog();
+			}
+			return this;
+		};
+		jsonDialog = JsonReaderDialog(var);
+		if (savedVarsInfo != null) {
+			jsonDialog.setLogId(savedVarsInfo.logId);
+		} else if (sourceTaskVariables != null) {
+			jsonDialog.setSourceVariables(sourceTaskVariables);
+		}
+		jsonDialog.setListener(jsonListener());
+		jsonDialog.show();
+		return;
+	}
+
+	getDialogText() {
+		if (savedVarsInfo != null) {
+			int index = savedVarsInfo.actionIndex + 1;
+			String text = savedVarsInfo.getRelativeTimeStamp() + " @" + index + " " + savedVarsInfo.getTimeStampFormat();
+			text += "\n" + String.join(" < ", savedVarsInfo.getCallers());
+			return text;
+		} else if (sourceTaskVariables != null) {
+			int index = sourceTaskVariables.actionIndex + 1;
+			int total = sourceTaskVariables.task.actions.size();
+			String text = "@" + index + "/" + total + "\n" + String.join(" < ", sourceTaskVariables.getCallers());
+			return text;
+		}
+	}
+
+	dialog() {
+		List itemList = new ArrayList();
+		String text = getDialogText();
+		boolean showFilter = true;
+		boolean useTags = true;
+		boolean removeManually = true;
+		boolean sort = true;
+		boolean bottomFilter = true;
+		boolean showDetails = true;
+		float dimAmount = 0.5f;
+		String itemName = "vars";
+		int maxSubtitle = 500;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+
+		List monitors = TaskVariableMonitor.getMonitoredList(getTaskId());
+		List triggers = TaskVariableMonitor.getTriggerList(getTaskId());
+		List monitoredNames = new ArrayList();
+		List triggerNames = new ArrayList();
+
+		for (This monitored: monitors) {
+			monitoredNames.add(monitored.name);
+		}
+
+		for (This trigger: triggers) {
+			triggerNames.add(trigger.name);
+		}
+
+		boolean isMonitored(String name) {
+			return monitoredNames.contains(name);
+		}
+
+		boolean isTrigger(String name) {
+			return triggerNames.contains(name);
+		}
+
+		boolean matchPattern(This var) {
+			if (isMonitored(var.name)) {
+				for (This monitor: monitors) {
+					if (monitor.isMatched(var.value)) {
+						return true;
+					}
+				}
+				return false;
+			} else {
+				return false;
+			}
+		}
+
+		boolean isTriggered(This var) {
+			if (isTrigger(var.name)) {
+				for (This trigger: triggers) {
+					if(trigger.isMatched(var.value)) {
+						return true;
+					}
+				}
+				return false;
+			} else {
+				return false;
+			}
+		}
+		
+		for (This var: taskVariables) {
+			Map item = new HashMap();
+			int size = var.value.length();
+			String value = var.value;
+			List types = TaskerVariableInfo.getTypeAsList(var.type);
+
+			boolean isTrigger = isTrigger(var.name);
+			boolean isMonitored = isMonitored(var.name);
+
+			if (isTrigger) {
+				types.add("trigger");
+				if (isTriggered(var)) {
+					types.add("#triggered");
+				}
+			}
+
+			if (isMonitored) {
+				types.add("monitored");
+				if (matchPattern(var)) {
+					types.add("#matched");
+				}
+			}
+			
+			item() {
+				String title = "%" + var.name;
+				String subtitle = "  ⓒ" + size + "\n" + value;
+				String[] tags = types.toArray(new String[0]);
+				This variable = var;
+				return this;
+			}
+			itemList.add(item());
+		}
+
+		onSuccess(This varDialog, This item) {
+
+			if (isHandlingJson && item.variable.isJson()) {
+				openJsonDialog(item.variable);
+				return;
+			} else {
+				clearJsonDialog();
+			}
+
+			if (listener != null) {
+				listener.onVariableSelected(DIALOG, item.variable, item.longClick);
+				return;
+			}
+
+			Runnable focusEvent = new Runnable() {
+				run() {
+					fireFocusEvent(item.variable, item.longClick);
+				}
+			};
+			taskerKit.execute(focusEvent);			
+		}
+
+		onCancel(This varDialog) {
+			clearJsonDialog();
+			if (listener != null) {
+				listener.onCancel(DIALOG);
+			}
+		}
+
+		onDestroyed(This varDialog) {
+			taskerKit.removeView(DIALOG);
+		}
+
+        onError(This dialog, Object error) {
+            log(error.getMessage(), "ERROR", DIALOG);
+        }
+
+		return this;
+	}
+
+	dialogConfig = dialog();
+	listDialog = ListDialog(dialogConfig, DIALOG);
+
+	show() {
+		if (focusMode) {
+			focusManager.getFocus();
+		}
+		listDialog.show();
+		if (isHandlingJson && jsonDialog != null) {
+			jsonDialog.show();
+		}
+	}
+
+	toggle() {
+		if (listDialog.isShowing()) {
+			remove();
+		} else {
+			show();
+		}
+	}
+
+	remove() {
+		listDialog.remove();
+		if (jsonDialog != null) {
+			jsonDialog.remove();
+		}
+	}
+
+	return this;
+}

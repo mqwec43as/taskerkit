@@ -1,0 +1,252 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.task");
+
+import android.view.View;
+import android.view.Gravity;
+import com.google.android.material.textview.MaterialTextView;
+import android.content.Context;
+import bsh.This;
+import com.google.android.material.chip.Chip;
+
+
+/* ───────────────────────────────────────────────────────────────
+ * Simulate Task
+ ───────────────────────────────────────────────────────────────*/
+ManageTaskActivity(This taskInfo) {
+
+	final This TOP = this;
+	This taskerKit = getTaskerKit();
+	This TaskResultManager = taskerKit.TaskResultManager;
+	This BlockManager = taskerKit.BlockManager;
+	This TaskVariableMonitor = taskerKit.TaskVariableMonitor;
+	taskerKit.addView(this);
+
+	final int LIVE_HELPER_ID = 1001;
+	final int MODE_ID = 1002;
+	final int BLOCK_ID = 1003;
+
+	This tm;
+	float maxWidth = 0.5f;
+
+	This modeDialog;
+	This modeInput;
+	This liveHelperSwitch;
+	This blockSwitch;
+	MaterialTextView titleTextView;
+	This selectedMode;
+	This monitorEditor = TaskVariableMonitorEditor();
+	monitorEditor.setTask(taskInfo.id);
+	monitorEditor.load();
+	This monitorListDialog = MonitorListDialog(taskInfo);
+
+	This selectedRecallSource;
+	List viewList = new ArrayList();
+
+	This getModeDialog() {
+		onModeSelected(This dialog, This mode) {
+			dialog.remove();
+			if (modeInput != null) {
+				modeInput.setText(mode.title);
+				TOP.selectedMode = mode;
+			}
+		}
+
+		onCancel(This dialog) {
+			dialog.remove();
+		}
+		modeDialog = ModeDialog();
+		modeDialog.setListener(this);
+		return modeDialog;
+	}
+
+	void setupDialogs() {
+		getModeDialog();
+	}
+
+	void addInputFields() {
+		// id, hintText, startIcon, presetDialog
+		Object[][] formats = new Object[][] {
+			{
+				Boolean.class,
+				LIVE_HELPER_ID,
+				"liveHelperSwitch",
+				"Always show helper when task is ran manually"
+			},
+			{
+				Boolean.class,
+				BLOCK_ID,
+				"blockSwitch",
+				"Don't save or recall variables"
+			},
+			{
+				String.class,
+				MODE_ID,
+				"modeInput",
+				"Log mode",
+				tm.icon("database_upload"),
+				modeDialog
+			}
+		};
+
+		for (Object[] format: formats) {
+			Class clazz = format[0];
+			if (clazz == boolean.class || clazz == Boolean.class) {
+				This switchField = SwitchField(getContext());
+				int id = format[1];
+				switchField.setId(id);
+				TOP.namespace.setVariable(format[2], switchField, false);
+
+				switchField.setText(format[3]);
+				viewList.add(switchField.materialSwitch);
+
+			} else {
+				This inputField = InputField(getContext());
+				int id = format[1];
+				inputField.editText.setId(id);
+				TOP.namespace.setVariable(format[2], inputField, false);
+				inputField.setHint(format[3]);
+				inputField.setStartIcon(format[4]);
+				This dialog = format[5];
+				if (dialog != null) inputField.setPresetDialog(dialog);
+				inputField.setInputType(format[0]);
+				viewList.add(inputField.inputLayout);
+
+			}
+		}
+	}
+
+	void saveConfiguration() {
+		int liveHelper = liveHelperSwitch.isChecked() ? 1 : 0;
+		taskInfo.setLogMode(selectedMode.mode);
+		taskInfo.setLiveHelper(liveHelper);
+		taskInfo.save();
+		if (blockSwitch.isChecked()) {
+			BlockManager.block(taskInfo);
+		} else {
+			BlockManager.unblock(taskInfo);
+		}
+		BlockManager.refresh();
+		showToast("Saved");
+	}
+
+
+	void addControlGroup() {
+		This group = MaterialChipGroup(getContext());
+		final int MONITORED_ID = 10001;
+		final String MONITORED_TEXT = "Monitored vars";
+		final String MONITORED_ICON = "visibility";
+		final int ADD_MONITORED_ID = 10002;
+		final String ADD_MONITORED_TEXT = "Add monitor";
+		final String ADD_MONITORED_ICON = "add";
+		final int DELETE_MONITOR_ID = 10003;
+		final String DELETE_MONITOR_TEXT = "Delete monitor";
+		final String DELETE_MONITOR_ICON = "delete";
+
+		// { Chip text, checkable, listener}
+		Object[][] controlChips = {
+			{
+				MONITORED_ID,
+				MONITORED_TEXT,
+				tm.icon(MONITORED_ICON),
+				false
+			},
+			{
+				ADD_MONITORED_ID,
+				ADD_MONITORED_TEXT,
+				tm.icon(ADD_MONITORED_ICON),
+				false
+			},
+			{
+				DELETE_MONITOR_ID,
+				DELETE_MONITOR_TEXT,
+				tm.icon(DELETE_MONITOR_ICON),
+				false
+			}
+		};
+
+		group.addChips(controlChips);
+		
+
+		This listener() {
+			onCheckedChanged(int id, Chip chip, boolean isChecked) {
+				
+			}
+
+			onClick(int id, Chip chip) {
+				switch(id) {
+					case MONITORED_ID:
+						monitorListDialog.show();
+						break;
+					case ADD_MONITORED_ID:
+						monitorEditor.show();
+						break;
+					case DELETE_MONITOR_ID:
+						TaskVariableMonitor.deleteAll(taskInfo.id);
+						showToast("Delete all monitored");
+						break;
+				}
+			}
+
+			return this;
+		}
+
+		group.setGroupListener(listener());
+
+		viewList.add(group.chipGroup);
+	}
+
+	This config() {
+		boolean isScrollable = true;
+		float dimAmount = 0.5f;
+		int spacing = 8;
+		boolean useDarkTheme = taskerKit.useDarkTheme;
+
+		List getViews(This sheet, Context context) {
+			TOP.tm = sheet.tm;
+			viewList.clear();
+			titleTextView = new MaterialTextView(context);
+			titleTextView.setText("Task settings\n" + taskInfo.getTaskName());
+			titleTextView.setTextSize(18);
+			titleTextView.setGravity(Gravity.CENTER);
+			viewList.add(titleTextView);
+			setupDialogs();
+			addInputFields();
+			addControlGroup();
+
+			if (blockSwitch != null) blockSwitch.setChecked(BlockManager.isTaskBlocked(taskInfo));
+			if (liveHelperSwitch != null) liveHelperSwitch.setChecked(taskInfo.isShowingLiveHelper());
+
+			int logMode = taskInfo.getLogMode();
+			selectedMode = modeDialog.getMode(logMode);
+			if (modeInput != null) modeInput.setText(selectedMode.title);
+
+			return viewList;
+		}
+
+		onPositive(This sheet) {
+			Runnable remove = new Runnable() {
+				run() {
+					saveConfiguration();
+				}
+			};
+			taskerKit.execute(remove);
+			sheet.remove();
+		}
+
+		onNegative(This sheet) {
+			sheet.remove();
+		}
+
+		return this;
+	}
+
+	This config = config();
+	This sheetMenu = SheetMenu(config, this);
+	return this;
+}

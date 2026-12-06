@@ -1,0 +1,121 @@
+import android.os.Bundle;
+import android.content.ComponentName;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Iterator;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/*───────────────────────────────────────────────────────────────
+  Declares typed variables and places extraction logic directly inside 
+  each getter method before returning 'this'.
+ 
+  Arguments:
+   - taskVars → Bundle containing Tasker task variables (from tasker.getTaskVariables())
+ 
+  Returns:
+   - BeanShell scripted object ('this') with declared variables and lazy methods
+ 
+  Usage:
+   Bundle taskVars = tasker.getTaskVariables();
+   screenInfo = getScreenInfoFormat(taskVars);
+   
+   ComponentName component = screenInfo.getClass();
+   String packageName = screenInfo.getPackageName();
+   ArrayList texts = screenInfo.getTexts();
+   Map extras = screenInfo.getExtras();
+  ───────────────────────────────────────────────────────────────*/
+ScreenInfoResult(Bundle taskVars) {
+	ComponentName component;
+    String className;
+	ArrayList texts;
+	Map extras;
+	String packageLabel;
+	String packageName;
+	String url;
+
+	getComponent() {
+		if (component == null && taskVars != null) {
+			className = taskVars.getString("%ai_app_class");
+			packageName = taskVars.getString("%ai_app_package");
+			if (className != null && !className.equals("") && packageName != null && !packageName.equals("")) {
+				component = new ComponentName(packageName, className);
+			}
+		}
+		return component;
+	}
+
+	getPackageName() {
+		if (packageName == null && taskVars != null) {
+			packageName = taskVars.getString("%ai_app_package");
+		}
+		return packageName;
+	}
+
+	getPackageLabel() {
+		if (packageLabel == null && taskVars != null) {
+			packageLabel = taskVars.getString("%ai_app_name");
+		}
+		return packageLabel;
+	}
+
+	getUrl() {
+		if (url == null && taskVars != null) {
+			url = taskVars.getString("%ai_url");
+		}
+		return url;
+	}
+
+	getTexts() {
+		if (texts == null && taskVars != null) {
+			String rawTexts = taskVars.getString("%ai_texts");
+			if (rawTexts != null && !rawTexts.equals("")) {
+				texts = new ArrayList();
+				try {
+					JSONArray jsonArr = new JSONArray(rawTexts);
+					for (int i = 0; i < jsonArr.length(); i++) {
+						JSONObject obj = jsonArr.getJSONObject(i);
+						if (obj.has("text")) {
+							texts.add(obj.getString("text"));
+						} else {
+							texts.add(obj.toString());
+						}
+					}
+				} catch (Exception e) {
+					/* Fallback if JSON parsing fails */
+					texts.add(rawTexts);
+				}
+			}
+		}
+		return texts;
+	}
+
+	getExtras() {
+		if (extras == null && taskVars != null) {
+			String rawExtras = taskVars.getString("%ai_extras");
+			if (rawExtras != null && !rawExtras.equals("")) {
+				extras = new HashMap();
+				try {
+					JSONObject jsonObj = new JSONObject(rawExtras);
+					Iterator jsonKeys = jsonObj.keys();
+					while (jsonKeys.hasNext()) {
+						String jsonKey = (String) jsonKeys.next();
+						extras.put(jsonKey, jsonObj.get(jsonKey));
+					}
+				} catch (Exception e) {
+					/* Fallback if JSON parsing fails */
+					extras.put("raw", rawExtras);
+				}
+			}
+		}
+		return extras;
+	}
+
+    getPackageName();
+    getPackageLabel();
+    getUrl();
+    getComponent();
+
+	return this;
+}

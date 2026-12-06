@@ -1,0 +1,147 @@
+importCommands("taskerkit.utils");
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("taskerkit.task");
+
+import bsh.This;
+import bsh.BshMethod;
+
+CommandEventDialog() {
+	final This DIALOG = this;
+	This taskerKit = getTaskerKit();
+	This TaskEventFiller = TaskEventFiller();
+	BshMethod[] methods = taskerKit.TaskVariableMonitor.listener.namespace.getMethods();
+	This Item(BshMethod method) {
+		String methodName = method.name;
+		String title = methodName;
+		String subtitle;
+		boolean supported;
+		Runnable set;
+		List params = new ArrayList(Arrays.asList(method.parameterNames));
+
+		List getParams() {
+			return super.params;
+		}
+
+		boolean isSupported() {
+			return super.supported;
+		}
+
+        void set() {
+            Runnable set = new Runnable() {
+                run() {
+					List params = getParams();
+					tasker.setJavaVariable("paramS", params);
+                    TaskEventFiller.setCommand(method.name, params);
+                }
+            };
+            taskerKit.schedule(set, 100);
+        }
+
+		void update(String name, Object value) {
+			item(String key, String value) {
+				return this;
+			}
+
+			int index = params.indexOf(name);
+			if (index != -1) params.set(index, item(name, value));
+		}
+
+		void setParams(List params) {
+			super.params = params;
+		}
+
+		switch (methodName) {
+			case "onMonitoredVariable":
+				title = "Monitored Variable";
+				subtitle = "React to monitored task variable";
+				supported = true;
+				break;
+			case "onTaskError":
+                title = "Task Error";
+                subtitle = "React to monitored task error.";
+                supported = true;
+                break;
+			case "onVariableChanged":
+				title = "Variable Changes";
+				subtitle = "Variable changes value or is found";
+				supported = false;
+				break;
+		}
+		return this;
+	}
+
+	openMonitorList(This selected) {
+		This monitorListDialog = MonitorListDialog();
+
+		onMonitorSelected(This dialog, This monitor, boolean longClick) {
+			DIALOG.remove();
+			dialog.remove();
+			
+			boolean hasName = monitor.taskName != null;
+			if (hasName) {
+				selected.update("taskName", monitor.taskName);
+			} else {
+				selected.update("taskName", monitor.taskId.toString());
+			}
+			selected.update("name", monitor.name);
+			selected.set();
+		}
+
+		monitorListDialog.setListener(this);
+		monitorListDialog.show();
+		
+	}
+
+	openTaskDialog(This selected) {
+		This taskDialog = TaskDialog();
+
+		onTaskSelected(This dialog, This task, boolean longClick) {
+			DIALOG.remove();
+			dialog.remove();
+			selected.update("taskName", task.taskName);
+			selected.set();
+		}
+
+		onCancel(This dialog) {
+			dialog.remove();
+		}
+
+		taskDialog.setListener(this);
+		taskDialog.show();
+	}
+
+	This dialogConfig() {
+		String title = "Tasker Kit Events";
+		List itemList = new ArrayList();
+		boolean sort = true;
+
+		for (BshMethod method: methods) {
+			This item = Item(method);
+			if (item.isSupported()) {
+				itemList.add(item);
+			}
+		}
+
+		void onSuccess(This dialog, This selected) {
+			if (selected.methodName.equals("onMonitoredVariable")) {
+				openMonitorList(selected);
+				return;
+			} else if (selected.methodName.equals("onTaskError")) {
+				openTaskDialog(selected);
+				return;
+			}
+			dialog.remove();
+            selected.set();
+		}
+
+		void onCancel(This dialog) {
+			dialog.remove();
+		}
+
+		return this;
+	}
+
+	This listDialog = ListDialog(dialogConfig(), this);
+	return this;
+}

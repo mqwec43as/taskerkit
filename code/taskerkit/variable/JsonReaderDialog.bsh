@@ -1,0 +1,191 @@
+
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.accessibiltiy.actions");
+importCommands("taskerkit.variable.eval");
+
+import bsh.This;
+import org.json.JSONObject;
+import org.json.JSONArray;
+
+JsonReaderDialog(This taskerVariable) {
+
+    final String separation = "\n---\n";
+    final int maxValuesPerPath = 5;
+    final int maxSubtitleLength = 200;
+    final This DIALOG = this;
+    String logId;
+    This listener;
+    This sourceTaskVariables;
+
+    This taskerKit = getTaskerKit();
+    taskerKit.addView(this);
+    This TaskerJsonReader = taskerKit.TaskerJsonReader;
+    This VariableEvaluator = taskerKit.VariableEvaluator;
+
+    if (!taskerVariable.isJson()) {
+        throw new Exception("The variable " + taskerVariable.name + " is not a JSON");
+        return;
+    }
+    Map keyPaths = TaskerJsonReader.read(taskerVariable.value.toString());
+    
+    Set set = keyPaths.keySet();
+    Iterator iterator = set.iterator();
+    List list = new ArrayList();
+    String prefix = "%" + taskerVariable.name;
+
+    while (iterator.hasNext()) {
+        String path = iterator.next();
+        List values = keyPaths.get(path);
+        int count = values.size();
+        if (count > maxValuesPerPath) {
+            count = maxValuesPerPath;
+        }
+        List subList = values.subList(0, count);
+        List tagging = new ArrayList();
+
+        if (path.contains(".")) {
+            tagging.add("Long");
+        } else {
+            tagging.add("Short");
+        }
+
+        String text = String.join(separation, subList);
+        if (text.length() > maxSubtitleLength) {
+            text = text.substring(0, maxSubtitleLength) + "...";
+        }
+
+        JsonPath() {
+            String title = path;
+            String[] tags = tagging.toArray(new String[0]);
+            String subtitle = " @" + count + "\n" + text;
+            int count = count;
+            String syntax = prefix + "[" + title + "]";
+            String path = title;
+            return this;
+        }
+
+        list.add(JsonPath());
+    }
+    
+
+    setListener(This listener) {
+        hasMethod(String methodName, Class[] classes) {
+            if (classes == null) classes = new Class[] {};
+            if (listener != null) {
+                return listener.namespace.getMethod(methodName, classes) != null;
+            }
+            return false;
+        }
+        
+        if (!hasMethod("onPathSelected", new Class[] {This.class, This.class, boolean.class})) {
+            throw new Exception("Listener must implement onPathSelected(This listDialog, This path, boolean longClick)");
+        }
+
+        if (!hasMethod("onCancel", new Class[] {This.class})) {
+            throw new Exception("Listener must implement onCancel(This listDialog)");
+        }
+        
+        super.listener = listener;
+    }
+
+    setLogId(String logId) {
+        super.logId = logId;
+    }
+
+    setSourceVariables(This sourceTaskVariables) {
+        super.sourceTaskVariables = sourceTaskVariables;
+    }
+    
+    evaluatePath(This path) {
+        if (logId == null && sourceTaskVariables == null) {
+            tasker.showToast("Assign log first");
+            return;
+        }
+        
+        String text = "Count: " + path.syntax + "(#)\n\n";
+        text += path.syntax + "(+\n---\n)";
+
+        withGetVariablesListener() {
+            getVariables() {
+                sourceTaskVariables.load();
+                return sourceTaskVariables.getVariables();
+            }
+
+            onEvaluated(This data) {
+				String resultText = data.result.trim();
+                if (resultText.contains(path.syntax)) {
+                    resultText = "Can't evaluate " + path.syntax;
+                }
+                tasker.showToast(resultText);
+			}
+			return this;
+        }
+        
+        withLogIdListener() {
+			onEvaluated(This data) {
+				String resultText = data.result.trim();
+                if (resultText.contains(path.syntax)) {
+                    resultText = "Can't evaluate " + path.syntax;
+                }
+                tasker.showToast(resultText);
+			}
+			return this;
+		}
+
+        if (logId != null) {
+		    VariableEvaluator.evaluate(logId, text, withLogIdListener());
+        } else {
+            VariableEvaluator.evaluate(text, withGetVariablesListener());
+        }
+    }
+
+    dialogConfig() {
+        String title = "JSON Reader";
+        String text = "The list may not be accurate. Long press to eval";
+        List itemList = list;
+        boolean showFilter = true;
+        boolean useTags = true;
+        boolean removeManually = true;
+        boolean sort = true;
+        boolean bottomFilter = true;
+        boolean showDetails = true;
+        float dimAmount = 0.5f;
+        String itemName = "paths";
+        int maxSubtitle = maxSubtitleLength;
+        boolean useDarkTheme = taskerKit.useDarkTheme;
+
+        onSuccess(This listDialog, This item) {
+            if (item.longClick) {
+                evaluatePath(item);
+                return;
+            }
+            if (listener !=null) {
+                listener.onPathSelected(DIALOG, item, item.longClick);
+            }
+        }
+
+        onCancel(This listDialog) {
+            if (listener !=null) {
+                listener.onCancel(DIALOG);
+            }
+        }
+
+        onDestroyed(This listDialog) {
+            taskerKit.removeView(DIALOG);
+        }
+
+        onError(This dialog, Object error) {
+            log(error.getMessage(), "ERROR", DIALOG);
+        }
+        
+        return this;
+    }
+
+    This dialogConfig = dialogConfig();
+    This listDialog = ListDialog(dialogConfig, this);
+    return this;
+}

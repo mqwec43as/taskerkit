@@ -1,0 +1,33 @@
+import io.reactivex.Completable;
+import io.reactivex.subjects.CompletableSubject;
+import java.util.concurrent.TimeUnit;
+
+SimpleBlock() {
+
+	CompletableSubject subject;
+
+	void block(long timeout, boolean throwError) {
+		subject = CompletableSubject.create();
+		Completable timedCompletable = subject.timeout(timeout, TimeUnit.MILLISECONDS);
+		try {
+			timedCompletable.blockingAwait();
+		} catch (e) {
+			if (throwError) throw e;
+		}
+	}
+
+	void block(long timeout) {
+		block(timeout, true);
+	}
+	
+	void unblock() {
+		if (subject != null && !subject.hasComplete()) subject.onComplete();
+		subject == null;
+	}
+
+    boolean isBlocked() {
+        return subject != null && !subject.hasComplete();
+    }
+
+	return this;
+}

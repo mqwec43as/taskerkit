@@ -1,0 +1,111 @@
+
+
+
+
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import com.joaomgcd.taskerm.action.java.JavaCodeException;
+import bsh.This;
+import java.util.UUID;
+
+JavaVariable() {
+    This JavaVariableInfo = JavaVariableInfo == void ? JavaVariableInfo() : JavaVariableInfo;
+    String name;
+    int type;
+    int scopeType;
+    int scopeId;
+    Object value;
+
+    void setName(String name) {
+		if (name == null) {
+			throw new JavaCodeException("name is null");
+		}
+
+		if (name.startsWith("%")) {
+			name = name.substring(1);
+		}
+
+		super.name = name;
+	}
+
+	void setValue(Object value) {
+		if (value == null) {
+			throw new JavaCodeException("value is null");
+		}
+		super.value = value;
+	}
+
+    void setType(int type) {
+        super.type = type;
+    }
+
+	void setUUID(UUID uuid) {
+		super.uuid = uuid;
+	}
+
+    void addType(int type) {
+        super.type |= type;
+    }
+
+    void removeType(int type) {
+        super.type &= ~type;
+    }
+
+    boolean isType(int type, boolean includeAll) {
+        if (includeAll) {
+            return (super.type & type) == type;
+        } else {
+            return (super.type & type) != 0;
+        }
+    }
+
+	boolean isType(int type) {
+		return isType(type, false);
+	}
+
+	boolean isLocal() {
+		return isType(TaskerVariableInfo.TYPE_LOCAL);
+	}
+
+	boolean isGlobal() {
+		return isType(TaskerVariableInfo.TYPE_GLOBAL);
+	}
+
+    void setScope(int scopeType) {
+		super.scopeType = scopeType;
+        addType(scopeType);
+	}
+
+	void setScope(String scopeString) {
+		switch (scopeString) {
+			case TaskerVariableInfo.PROJECT_SCOPE_IDENTIFIER:
+                setScope(TaskerVariableInfo.TYPE_PROJECT);
+				break;
+			case TaskerVariableInfo.PROFILE_SCOPE_IDENTIFIER:
+                setScope(TaskerVariableInfo.TYPE_PROFILE);
+				break;
+			case TaskerVariableInfo.TASK_SCOPE_IDENTIFIER:
+                setScope(TaskerVariableInfo.TYPE_TASK);
+				break;
+		}
+	}
+
+	void setScopeId(int scopeId) {
+		super.scopeId = scopeId;
+	}
+
+	void setScopeId(String scopeString) {
+		int scopeId = Integer.parseInt(scopeString);
+		setScopeId(scopeId);
+	}
+
+	List getTypeAsList() {
+		return TaskerVariableInfo.getTypeAsList(super.type);
+	}
+
+	String[] getTypeAsString() {
+		return TaskerVariableInfo.getTypeAsString(super.type);
+	}
+
+    return this;
+}

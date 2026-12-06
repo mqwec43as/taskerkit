@@ -1,0 +1,231 @@
+import bsh.This;
+import java.util.concurrent.Callable;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import android.database.sqlite.SQLiteOpenHelper;
+import android.database.sqlite.SQLiteDatabase;
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+
+/*
+ * Manages database interactions using a long-lived connection.
+ *
+ * @params <String> dbName Name of the database file
+ * @params <int> dbVersion Database schema version
+ *
+ * @return <bsh.This>
+ */
+This DatabaseManager(String dbName, int dbVersion) {
+	final This TOP = this;
+	SQLiteOpenHelper mOpenHelper;
+	SQLiteDatabase mDatabase;
+
+	/*
+	 * Initializes the SQLiteOpenHelper instance with the provided callback implementation.
+	 *
+	 * @params <bsh.This> implementation Scripted object implementing SQLiteOpenHelper callbacks
+	 */
+	void setSQLiteOpenHelper(This implementation) {
+		super.mOpenHelper = MySQLiteOpenHelper(context, dbName, dbVersion, implementation);
+	}
+
+	/*
+	 * Returns the active writable SQLiteDatabase instance, opening it if necessary.
+	 *
+	 * @return <SQLiteDatabase>
+	 */
+	SQLiteDatabase getDatabase() {
+		if (mOpenHelper == null) {
+			throw new Exception("DatabaseManager: SQLiteOpenHelper implementation not set. Use setSQLiteOpenHelper(This implementation) to provide android.database.sqlite.SQLiteOpenHelper implementation.");
+		}
+
+		if (mDatabase == null || !mDatabase.isOpen()) {
+			mDatabase = mOpenHelper.getWritableDatabase();
+		}
+		return mDatabase;
+	}
+
+	/*
+	 * Iterates through a Cursor, converting each row into a Map and invoking an optional callback.
+	 *
+	 * @params <Cursor> cursor Database cursor to read from
+	 * @params <bsh.This> queryCallback Optional callback object implementing onNext(Map row)
+	 * @return <List>
+	 */
+	List read(Cursor cursor, This queryCallback) {
+		List results = new ArrayList();
+		if (cursor == null) {
+			return results;
+		}
+		int cursorSize = cursor.getCount();
+		if (cursorSize == 0) {
+			cursor.close();
+			return results;
+		}
+		boolean hasQueryCallback = queryCallback != null;
+		try {
+			String[] columns = cursor.getColumnNames();
+			for (cursor.moveToFirst(); !cursor.isAfterLast(); cursor.moveToNext()) {
+				Map row = new HashMap();
+				for (int i = 0; i < columns.length; i++) {
+					int type = cursor.getType(i);
+					String colName = columns[i];
+
+					switch (type) {
+						case Cursor.FIELD_TYPE_NULL:
+							row.put(colName, null);
+							break;
+						case Cursor.FIELD_TYPE_INTEGER:
+							row.put(colName, new Long(cursor.getLong(i)));
+							break;
+						case Cursor.FIELD_TYPE_FLOAT:
+							row.put(colName, new Double(cursor.getDouble(i)));
+							break;
+						case Cursor.FIELD_TYPE_STRING:
+							row.put(colName, cursor.getString(i));
+							break;
+						case Cursor.FIELD_TYPE_BLOB:
+							row.put(colName, cursor.getBlob(i));
+							break;
+						default:
+							row.put(colName, null);
+					}
+				}
+				if (hasQueryCallback) {
+					queryCallback.onNext(row);
+				}
+				results.add(row);
+			}
+		} catch (e) {
+			throw e;
+		} finally {
+			cursor.close();
+		}
+		return results;
+	}
+
+	/*
+	 * Executes a raw SQL query and streams each row to an optional callback.
+	 *
+	 * @params <String> statement SQL query string
+	 * @params <bsh.This> queryCallback Optional callback object implementing onNext(Map row)
+	 * @return <List>
+	 */
+	List read(String statement, This queryCallback) {
+		SQLiteDatabase db = getDatabase();
+		Cursor cursor = db.rawQuery(statement, null);
+		return read(cursor, queryCallback);
+	}
+
+	/*
+	 * Executes a raw SQL query and returns all rows as a List of Maps.
+	 *
+	 * @params <String> statement SQL query string
+	 * @return <List>
+	 */
+	List read(String statement) {
+		return read(statement, null);
+	}
+
+	/*
+	 * Checks whether a raw SQL query returns zero rows.
+	 *
+	 * @params <String> statement SQL query string
+	 * @return <boolean>
+	 */
+	boolean isEmpty(String statement) {
+		SQLiteDatabase db = getDatabase();
+		Cursor cursor = db.rawQuery(statement, null);
+		boolean isEmpty = cursor.getCount() == 0;
+		cursor.close();
+		return isEmpty;
+	}
+
+	/*
+	 * Executes a non-query SQL statement (such as INSERT, UPDATE, DELETE, or CREATE).
+	 *
+	 * @params <String> statement SQL statement to execute
+	 */
+	void write(String statement) {
+		try {
+			SQLiteDatabase db = getDatabase();
+			db.execSQL(statement);
+		} catch (e) {
+			throw e;
+		}
+	}
+
+	/*
+	 * Queries a ContentResolver URI and returns the rows as a List of Maps.
+	 *
+	 * @params <Uri> uri Content URI to query
+	 * @params <bsh.This> queryCallback Optional callback object implementing onNext(Map row)
+	 * @return <List>
+	 */
+	List readUri(Uri uri, This queryCallback) {
+		Cursor cursor = context.getContentResolver().query(uri, null, null, null, null);
+		return read(cursor, queryCallback);
+	}
+
+	/*
+	 * Closes the active SQLiteDatabase connection if open.
+	 */
+	void close() {
+		if (mDatabase != null && mDatabase.isOpen()) {
+			mDatabase.close();
+		}
+	}
+
+	/*
+	 * Closes the database connection and deletes the database file.
+	 */
+	void delete() {
+		close();
+		context.deleteDatabase(dbName);
+	}
+
+
+	void bind() {
+		bind(this.caller, super.namespace);
+	}
+
+	/*
+     * Escape single quote and make it a string
+     * Then put it into single quote
+	 * 
+	 * @param <Object> value Value to escape
+	 * @return <String>
+     */
+    String singleQuote(Object value) {
+        
+        if (value == null) {
+            return "NULL";
+        }
+
+		if (!(value instanceof String)) {
+			value = value.toString();
+		}
+        
+		String escaped = value.replaceAll("'", "''");
+		return "'" + escaped + "'";
+	}
+
+    /*
+     * Turn an array of values into a single SQL row string
+     * 
+	 * @param <Object[]> rowFormat Row data to format
+	 * @return <String>
+     */
+	String createRow(Object[] rowFormat) {
+		List row = new ArrayList();
+        for (Object value : rowFormat) {
+            row.add(singleQuote(value));
+        }
+		return "(" + String.join(",", row) + ")";
+	}
+
+	return this;
+}

@@ -1,0 +1,202 @@
+importCommands("view.material");
+importCommands("view.material.dialog");
+importCommands("view.utils");
+importCommands("taskerkit");
+importCommands("taskerkit.utils");
+importCommands("taskerkit.assist");
+importCommands("taskerkit.variable");
+importCommands("taskerkit.task");
+
+import android.view.View;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import com.google.android.material.textview.MaterialTextView;
+import android.content.Context;
+import bsh.This;
+
+
+/* ───────────────────────────────────────────────────────────────
+ * Simulate Task
+ ───────────────────────────────────────────────────────────────*/
+TaskernetMenu() {
+
+	final This TOP = this;
+	This taskerKit = getTaskerKit();
+    This TaskernetManager = taskerKit.TaskernetManager;
+	taskerKit.addView(this);
+
+	final int DETAILS_ID = 1001;
+	final int CHECK_UPDATE_ID = 1002;
+    final int IMPORT_ID = 1003;
+	final int IMPORT_DIRECT_ID = 1004;
+	final int OPEN_TASKERNET_ID = 1005;
+
+	This tm;
+	float maxWidth = 0.5f;
+    This config;
+    This sheetMenu;
+	This modeDialog;
+	This detailsInput;
+	This checkUpdateSwitch;
+	This importSwitch;
+	List viewList = new ArrayList();
+    MaterialTextView titleTextView;
+    MaterialTextView infoTextView;
+
+    String taskernetUrl;
+    This taskernet;
+
+	void setTaskernetUrl(String url) {
+        if (TaskernetManager.isAdded(url)) {
+            showToast("Taskernet is already added");
+        }
+        taskernetUrl = url;
+        taskernet = TaskernetExtractor();
+        taskernet.setUrl(url);
+        taskernet.getInformation();
+	}
+
+    void addMenuHeader() {
+        titleTextView = new MaterialTextView(getContext());
+		titleTextView.setTextSize(14);
+		titleTextView.setGravity(Gravity.CENTER);
+		viewList.add(titleTextView);
+        infoTextView = new MaterialTextView(getContext());
+        infoTextView.setTextSize(12);
+        infoTextView.setGravity(Gravity.CENTER);
+        viewList.add(infoTextView);
+    }
+
+	void addInputFields() {
+		// id, hintText, startIcon, presetDialog
+		Object[][] formats = new Object[][] {
+			{
+				Boolean.class,
+				CHECK_UPDATE_ID,
+				"checkUpdateSwitch",
+				"Check for updates",
+			},
+			{
+				Boolean.class,
+				IMPORT_ID,
+				"importSwitch",
+				"Import after being added",
+			},
+			{
+				String.class,
+				DETAILS_ID,
+				"detailsInput",
+				"Details / description",
+				tm.icon("sticky_note_2"),
+				null
+			}
+		};
+
+		for (Object[] format: formats) {
+			Class clazz = format[0];
+			int id = format[1];
+			if (clazz == boolean.class || clazz == Boolean.class) {
+				This switchField = SwitchField(getContext());
+				switchField.setId(id);
+				TOP.namespace.setVariable(format[2], switchField, false);
+				switchField.setText(format[3]);
+				viewList.add(switchField.materialSwitch);
+
+			} else {
+				This inputField = InputField(getContext());
+				inputField.editText.setId(id);
+				TOP.namespace.setVariable(format[2], inputField, false);
+				inputField.setHint(format[3]);
+				inputField.setStartIcon(format[4]);
+				This dialog = format[5];
+				if (dialog != null) inputField.setPresetDialog(dialog);
+				inputField.setInputType(format[0]);
+				viewList.add(inputField.inputLayout);
+			}
+		}
+	}
+
+	void saveTaskernet() {
+        taskernet.setDetails(detailsInput.getText());
+        taskernet.checkForUpdate(checkUpdateSwitch.isChecked());
+        try {
+            TaskernetManager.addTaskernet(taskernet);
+        } catch (e) {
+            showToast("Error saving taskernet: " + e.getMessage());
+            log("Error saving taskernet: " + e);
+        }
+        if (importSwitch.isChecked()) {
+            taskernet.importTaskernet();
+        }
+	}
+
+	This config() {
+		boolean isScrollable = true;
+		float dimAmount = 0.5f;
+		int spacing = 8;
+		boolean useDarkTheme = taskerKit.useDarkTheme;
+        String positiveButton = "Add";
+		
+        List getViews(This sheet, Context context) {
+			TOP.tm = sheet.tm;
+			viewList.clear();
+			
+            addMenuHeader();
+			addInputFields();
+
+            titleTextView.setText(taskernet.id);
+            String text = "Modified: " + taskernet.getTimeStamp("yyyy-MM-dd HH.mm") + " Downloads: " + taskernet.viewCount;
+            infoTextView.setText(text);
+
+			Object[][] materialBtns = {
+				{
+					IMPORT_DIRECT_ID,
+					"Import",
+					new View.OnClickListener() {
+						onClick(View view) {
+							view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+							taskernet.importTaskernet();
+						}
+					}
+				},
+				{
+					OPEN_TASKERNET_ID,
+					"Browse",
+					new View.OnClickListener() {
+						onClick(View view) {
+							view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+							taskernet.browseTaskernet();
+						}
+					}
+				}
+			};
+
+            sheet.addButtons(viewList, materialBtns);
+
+			return viewList;
+		}
+
+		onPositive(This sheet) {
+			Runnable remove = new Runnable() {
+				run() {
+					saveTaskernet();
+				}
+			};
+			taskerKit.execute(remove);
+			sheet.remove();
+		}
+
+		onNegative(This sheet) {
+			sheet.remove();
+		}
+
+		return this;
+	}
+
+    void load() {
+        config = config();
+        sheetMenu = SheetMenu(config, TOP);
+    }
+
+	return this;
+}

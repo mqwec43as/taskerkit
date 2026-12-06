@@ -1,0 +1,349 @@
+import bsh.This;
+
+DatabaseInfo() {
+	final String TYPE_TEXT = "TEXT";
+	final String TYPE_INTEGER = "INTEGER";
+	final List TABLE_NAMES = new ArrayList();
+
+    Map tables = new HashMap();
+
+	DatabaseTable(String name, String[] uniqueColumnsFormat, Object[][] columnsFormat) {
+		List columns = new ArrayList();
+        List uniqueColumns = Arrays.asList(uniqueColumnsFormat);
+		String conflictText;
+		String columnText;
+		String excludedText;
+		String insertText;
+
+		This DatabaseColumn(String name, String type) {
+			String excludedText = name + "=EXCLUDED." + name;
+			return this;
+		}
+
+        String getCreateStatement() {
+            boolean hasUniqueColumns = !uniqueColumns.isEmpty();
+            List columnText = new ArrayList();
+            for (This column : columns) {
+                columnText.add(column.name + " " + column.type);
+            }
+            if (hasUniqueColumns) {
+                columnText.add("UNIQUE (" + String.join(", ", uniqueColumns) + ")");
+            }
+            String statement = "CREATE TABLE IF NOT EXISTS " + name + " (" + String.join(", ", columnText) + ");";
+            return statement;
+        }
+
+        String getColumns() {
+            return columns;
+        }
+
+        String getName() {
+            return name;
+        }
+
+		List excludedTexts = new ArrayList();
+		List columnTexts = new ArrayList();
+		for (Object[] format: columnsFormat) {
+			This column = DatabaseColumn(format[0], format[1]);
+			if (!uniqueColumns.contains(column.name)) {
+				excludedTexts.add(column.excludedText);
+			}
+			columnTexts.add(column.name);
+			columns.add(column);
+		}
+
+		excludedText = String.join(", ", excludedTexts);
+		conflictText = " ON CONFLICT (" + String.join(", ", uniqueColumns) + ") DO UPDATE SET " + excludedText + " ";
+		columnText = "(" + String.join(", ", columnTexts) + ")";
+		insertText = "INSERT INTO " + name +  " " + columnText + " VALUES \n";
+
+		return this;
+	}
+
+	Object[][] tableInfo = {
+		{
+			"variables",
+            new String[] {},
+			new Object[][] {
+				{
+					"name",
+					TYPE_TEXT
+				},
+				{
+					"value",
+					TYPE_TEXT
+				},
+				{
+					"type",
+					TYPE_INTEGER
+				},
+				{
+					"log_id",
+					TYPE_TEXT
+				}
+			}
+		},
+		{
+			"save_log",
+            new String[] {
+                "log_id"
+            },
+			new Object[][] {
+				{
+					"log_id",
+					TYPE_TEXT
+				},
+				{
+					"log_group_id",
+					TYPE_TEXT
+				},
+				{
+					"task_id",
+					TYPE_INTEGER
+				},
+				{
+					"task_name",
+					TYPE_TEXT
+				},
+				{
+					"time",
+					TYPE_INTEGER
+				},
+				{
+					"callers",
+					TYPE_TEXT
+				},
+				{
+					"count",
+					TYPE_INTEGER
+				},
+				{
+					"action_index",
+					TYPE_INTEGER
+				},
+				{
+					"caller_type",
+					TYPE_TEXT
+				},
+				{
+					"recall_list",
+					TYPE_TEXT
+				},
+				{
+					"log_type",
+					TYPE_INTEGER
+				}
+			}
+		},
+		{
+			"tasks",
+            new String[] {
+                "task_id"
+            },
+			new Object[][] {
+				{
+					"task_id",
+					TYPE_INTEGER
+				},
+				{
+					"task_name",
+					TYPE_TEXT
+				},
+				{
+					"project_id",
+					TYPE_INTEGER
+				}
+			}
+		},
+		{
+			"mode",
+			new String[] {
+				"task_id"
+			},
+			new Object[][] {
+				{
+					"task_id",
+					TYPE_INTEGER
+				},
+				{
+					"live_helper",
+					TYPE_INTEGER
+				},
+				{
+					"log_mode",
+					TYPE_INTEGER
+				}
+			}
+		},
+		{
+			"block",
+			new String[] {
+				"item",
+				"item_type"
+			},
+			new Object[][] {
+				{
+					"item",
+					TYPE_TEXT
+				},
+				{
+					"item_type",
+					TYPE_INTEGER
+				}
+			}
+		},
+		{
+			"java_variables",
+            new String[] {},
+			new Object[][] {
+				{
+					"name",
+					TYPE_TEXT
+				},
+				{
+					"value",
+					TYPE_TEXT
+				},
+				{
+					"type",
+					TYPE_INTEGER
+				},
+				{
+					"class",
+					TYPE_TEXT
+				},
+				{
+					"log_id",
+					TYPE_TEXT
+				}
+			}
+		},
+		{
+			"taskernet",
+            new String[] {
+				"user",
+				"id"
+			},
+			new Object[][] {
+				{
+					"user",
+					TYPE_TEXT
+				},
+				{
+					"id",
+					TYPE_TEXT
+				},
+				{
+					"url",
+					TYPE_TEXT
+				},
+				{
+					"name",
+					TYPE_TEXT
+				},
+				{
+					"type",
+					TYPE_TEXT
+				},
+				{
+					"description",
+					TYPE_TEXT
+				},
+				{
+					"update_time",
+					TYPE_INTEGER
+				},
+				{
+					"view_count",
+					TYPE_INTEGER
+				},
+				{
+					"download_count",
+					TYPE_INTEGER
+				},
+				{
+					"extension",
+					TYPE_TEXT
+				},
+				{
+					"details",
+					TYPE_TEXT
+				},
+				{
+					"check_for_update",
+					TYPE_INTEGER
+				}
+			}
+		},
+		{
+			"variable_monitor",
+			new String[] {
+				"task_id",
+				"name"
+			},
+			new Object[][] {
+				{
+					"task_id",
+					TYPE_INTEGER
+				},
+				{
+					"name",
+					TYPE_TEXT
+				},
+				{
+					"monitor_pattern",
+					TYPE_TEXT
+				},
+				{
+					"monitor_mode",
+					TYPE_INTEGER
+				},
+				{
+					"as_log_trigger",
+					TYPE_INTEGER
+				}
+			}
+		},
+		{
+			"task_error",
+			new String[] {
+				"task_id",
+				"name"
+			},
+			new Object[][] {
+				{
+					"task_id",
+					TYPE_INTEGER
+				},
+				{
+					"name",
+					TYPE_TEXT
+				},
+				{
+					"action_index",
+					TYPE_INTEGER
+				},
+				{
+					"error_message",
+					TYPE_TEXT
+				},
+				{
+					"time",
+					TYPE_INTEGER
+				}
+			}
+		}
+	};
+
+    for(Object[] table : tableInfo) {
+        This table = DatabaseTable(table[0], table[1], table[2]);
+        tables.put(table.name, table);
+		TABLE_NAMES.add(table.name);
+    }
+
+    getTable(String name) {
+        return tables.get(name);
+    }
+
+	return this;
+}
