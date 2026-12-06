@@ -61,6 +61,12 @@ Project to help using android automation app **[Tasker](https://play.google.com/
 3. This will log the variables when the task is not ran manually.
 4. It will recall the latest log vars in the first action if it's ran manually.
 
+
+
+https://github.com/user-attachments/assets/1776c695-4b74-4ed1-894e-99fb0a1535f9
+
+
+
 &nbsp;
 
 ## Recall variables manually
@@ -72,6 +78,12 @@ We can also recall other logs as well by
 4. We can fill multiple of them as well.
 5. Continue.
 
+
+
+https://github.com/user-attachments/assets/a1207a92-5642-43cd-afd4-df7f481e154e
+
+
+
 &nbsp;
 
 ## Always show live menu
@@ -80,6 +92,12 @@ The menu can be made to always show up as well by
 1. Tap the book icon on MacroEdit view.
 2. Click the menu.
 3. Check out always show live helper and save.
+
+
+
+https://github.com/user-attachments/assets/dfe995ef-c6d2-43fa-b74d-0e88282296e2
+
+
 
 &nbsp;
 
@@ -91,6 +109,12 @@ The menu can be made to always show up as well by
 
 If a text field has the focus, it will append to the text field instead of copying.
 
+
+
+https://github.com/user-attachments/assets/afb370d3-87ef-4d66-90ad-e4f6218eb8a0
+
+
+
 &nbsp;
 
 ## View the editor. 
@@ -98,6 +122,11 @@ If a text field has the focus, it will append to the text field instead of copyi
 - Outside the action edit and macro edit, long press the label icon.
 
 If a text field has the focus, it will set the changes after closing.
+
+
+
+https://github.com/user-attachments/assets/61c6c784-1d91-4b72-a5c0-eb614f05daf5
+
 
 
 &nbsp;
