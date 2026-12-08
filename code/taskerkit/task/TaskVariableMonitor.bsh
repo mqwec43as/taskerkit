@@ -319,7 +319,9 @@ TaskVariableMonitor() {
 
 		if (stopInfo.stoppedByError()) {
 			This errorVar = stopInfo.getErrorVariable();
-			listener.onTaskError(taskId, taskName, index, errorVar.name, errorVar.value );
+			if (errorVar != null) {
+				listener.onTaskError(taskId, taskName, index, errorVar.name, errorVar.value );
+			}
 		}
 	}
 

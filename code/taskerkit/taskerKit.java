@@ -208,10 +208,14 @@ taskerKit() {
 		synchronized (savingQueues) {
 			This varsGroup;
 			while ((varsGroup = (This) savingQueues.peek()) != null) {
-				varsGroup.updateData();
-				varsGroup.logAll(KitInfo.LogInfo.TYPE_DEFAULT);
-				TaskVariableMonitor.check(varsGroup.getSource());
-				savingQueues.poll();
+				try {
+					varsGroup.updateData();
+					varsGroup.logAll(KitInfo.LogInfo.TYPE_DEFAULT);
+					TaskVariableMonitor.check(varsGroup.getSource());
+					savingQueues.poll();
+				} catch(e) {
+					log(e.getMessage(), TOP);
+				}
 			}
 		}
 		updateQueueMarker();
