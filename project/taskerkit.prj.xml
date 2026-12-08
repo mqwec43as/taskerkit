@@ -89,37 +89,19 @@ The full command&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES3&gt;
 	</Profile>
 	<Profile sr="prof670" ve="2">
 		<cdate>1793628432356</cdate>
-		<edate>1795741942873</edate>
+		<clp>true</clp>
+		<edate>1796612993104</edate>
 		<flags>8</flags>
 		<id>670</id>
 		<mid0>672</mid0>
 		<nme>☀️ Start At First</nme>
 		<Event sr="con0" ve="2">
-			<code>2091</code>
+			<code>307</code>
 			<pri>0</pri>
-			<Bundle sr="arg0">
-				<Vals sr="val">
-					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%command_parameter
-Command Parameter
-First part on the right of =:=&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES1&gt;%command_parameters()
-Command Parameters
-List of parts on the right of =:=&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES1&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES2&gt;%command_prefix
-Prefix
-The part of the command on the left of =:= or the whole command if =:= is not present&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES2&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES3&gt;%command_text
-The full command
-The full command&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES3&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
-					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
-				</Vals>
-			</Bundle>
-			<Str sr="arg1" ve="3">myjava=:=start</Str>
-			<Str sr="arg2" ve="3"/>
-			<Int sr="arg3" val="0"/>
-			<Int sr="arg4" val="1"/>
 		</Event>
 	</Profile>
 	<Profile sr="prof715" ve="2">
 		<cdate>1796010179434</cdate>
-		<clp>true</clp>
 		<edate>1796440352137</edate>
 		<flags>8</flags>
 		<id>715</id>
@@ -606,8 +588,130 @@ The full command&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES4&gt;
 		<name>Tasker Kit</name>
 		<pids>670,749,319,756,539,371,715,716,748,745,791</pids>
 		<psort>Alpha</psort>
-		<tids>655,660,662,668,672,683,693,694,718,731,753,747,733,735,794,752,751,792,721,757,490,773,754,801,540,330</tids>
+		<tids>655,660,662,668,672,683,693,694,718,731,753,747,733,735,794,751,773,330,721,801,752,757,792,540,754,490</tids>
 		<tsort>Alpha</tsort>
+		<Share sr="Share">
+			<b>false</b>
+			<d>&lt;div align="center"&gt;
+&lt;h4&gt;&lt;b&gt;The codes in this repo were written with the assistance of AI tools.&lt;/b&gt;&lt;/h4&gt;
+
+
+&amp;nbsp;
+# Tasker Kit
+Project to help using android automation app &lt;strong&gt;&lt;a href="https://play.google.com/store/apps/details?id=net.dinglisch.android.taskerm"&gt;Tasker&lt;/a&gt;&lt;/strong&gt;.
+
+&lt;a href="https://github.com/mqwec43as/taskerkit/releases/latest/download/taskerkit.zip"&gt;&lt;img src="https://img.shields.io/github/downloads/mqwec43as/taskerkit/total?label=downloads&amp;amp;labelColor=27303D&amp;amp;color=0D1117&amp;amp;logo=github&amp;amp;logoColor=FFFFFF&amp;amp;&amp;amp;style=for-the-badge" alt="Downloads"&gt;&lt;/a&gt;
+&lt;a href="https://github.com/mqwec43as/taskerkit/releases/latest"&gt;&lt;img src="https://img.shields.io/github/v/release/mqwec43as/taskerkit?sort=date&amp;amp;display_name=tag&amp;amp;style=for-the-badge&amp;amp;label=stable" alt="Stable"&gt;&lt;/a&gt;
+&lt;a href="https://github.com/mqwec43as/taskerkit/releases"&gt;&lt;img src="https://img.shields.io/github/v/release/mqwec43as/taskerkit?include_prereleases&amp;amp;sort=semver&amp;amp;display_name=tag&amp;amp;style=for-the-badge&amp;amp;label=beta" alt="Beta"&gt;&lt;/a&gt;&lt;p&gt;
+&lt;a href="https://play.google.com/store/apps/details?id=net.dinglisch.android.taskerm"&gt;&lt;img src="https://img.shields.io/badge/Tasker-v6.8-ffdbcc?style=for-the-badge&amp;amp;labelColor=e65100" alt="Tasker"&gt;&lt;/a&gt;
+&lt;/div&gt;
+
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h1 id="what-does-this-project-do-"&gt;What does this project do?&lt;/h1&gt;
+&lt;ol&gt;
+&lt;li&gt;Save variables for any task.&lt;/li&gt;
+&lt;li&gt;Recall saved variables for any task.&lt;/li&gt;
+&lt;li&gt;Simulate task.&lt;/li&gt;
+&lt;li&gt;Evaluate Tasker syntax with saved variables.&lt;/li&gt;
+&lt;li&gt;Update taskernet regularly.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h1 id="requirements"&gt;Requirements&lt;/h1&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;Tasker v6.8.0&lt;/strong&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Accessibility service&lt;/strong&gt;, used to&lt;ol&gt;
+&lt;li&gt;Retrieve text and set text to text field.&lt;/li&gt;
+&lt;li&gt;Add Java code format quickly.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;WRITE_SECURE_SETTINGS&lt;/code&gt; permission&lt;/strong&gt; and &lt;strong&gt;Get Screen Info&lt;/strong&gt; action, they are used to.&lt;ol&gt;
+&lt;li&gt;Read the current task.&lt;/li&gt;
+&lt;li&gt;Read the current screen activity.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Network Connection&lt;/strong&gt;, used to.&lt;ol&gt;
+&lt;li&gt;Download necessary files during import or update.&lt;/li&gt;
+&lt;li&gt;Checking monitored taskernets update.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h1 id="how-to-download"&gt;How to download&lt;/h1&gt;
+&lt;ol&gt;
+&lt;li&gt;Download the project file &lt;code&gt;taskerkit.prj.xml&lt;/code&gt; and &lt;code&gt;taskerkit.zip&lt;/code&gt; from release.&lt;/li&gt;
+&lt;li&gt;Create a folder somewhere, e.g &lt;code&gt;/storage/emulated/0/Tasker/taskerkit&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;Unzip the zip file to the target folder.&lt;/li&gt;
+&lt;li&gt;Open Tasker and import the project. &lt;/li&gt;
+&lt;li&gt;If it&amp;#39;s not asked, open the project variable.&lt;ol&gt;
+&lt;li&gt;Click the project at the bottom.&lt;/li&gt;
+&lt;li&gt;Click properties.&lt;/li&gt;
+&lt;li&gt;On the %taskerkit_directory, Click the magnifier icon 🔎.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;li&gt;Run &lt;code&gt;Initiate Tasker Kit&lt;/code&gt; task.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h1 id="how-to-use"&gt;How to use&lt;/h1&gt;
+&lt;h2 id="setup"&gt;Setup&lt;/h2&gt;
+&lt;ol&gt;
+&lt;li&gt;Launch Show Kit Overlay task. &lt;/li&gt;
+&lt;li&gt;Open a task and add a new Java code action as first action. &lt;code&gt;if (taskerKit != void) taskerKit.log();&lt;/code&gt; &lt;ol&gt;
+&lt;li&gt;Or long press the book icon on the overlay.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;li&gt;This will log the variables when the task is not ran manually.&lt;/li&gt;
+&lt;li&gt;It will recall the latest log vars in the first action if it&amp;#39;s ran manually.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&lt;a href="https://github.com/user-attachments/assets/1776c695-4b74-4ed1-894e-99fb0a1535f9"&gt;https://github.com/user-attachments/assets/1776c695-4b74-4ed1-894e-99fb0a1535f9&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h2 id="recall-variables-manually"&gt;Recall variables manually&lt;/h2&gt;
+&lt;p&gt;We can also recall other logs as well by&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;Running the task with step button.&lt;/li&gt;
+&lt;li&gt;It will change the layout, and long press the new bookmark icon.&lt;/li&gt;
+&lt;li&gt;Chose the log. &lt;/li&gt;
+&lt;li&gt;We can fill multiple of them as well.&lt;/li&gt;
+&lt;li&gt;Continue.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&lt;a href="https://github.com/user-attachments/assets/a1207a92-5642-43cd-afd4-df7f481e154e"&gt;https://github.com/user-attachments/assets/a1207a92-5642-43cd-afd4-df7f481e154e&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h2 id="always-show-live-menu"&gt;Always show live menu&lt;/h2&gt;
+&lt;p&gt;The menu can be made to always show up as well by&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;Tap the book icon on MacroEdit view.&lt;/li&gt;
+&lt;li&gt;Click the menu.&lt;/li&gt;
+&lt;li&gt;Check out always show live helper and save.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&lt;a href="https://github.com/user-attachments/assets/dfe995ef-c6d2-43fa-b74d-0e88282296e2"&gt;https://github.com/user-attachments/assets/dfe995ef-c6d2-43fa-b74d-0e88282296e2&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h2 id="view-saved-variables"&gt;View saved variables&lt;/h2&gt;
+&lt;ol&gt;
+&lt;li&gt;Tap the label icon&lt;/li&gt;
+&lt;li&gt;Long tap to view existing logs for given task&lt;/li&gt;
+&lt;li&gt;Tap to var to copy the name, long press to copy the value.&lt;ol&gt;
+&lt;li&gt;If it&amp;#39;s json, it will open the possible paths. Tap to copy the path.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;If a text field has the focus, it will append to the text field instead of copying.&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/user-attachments/assets/afb370d3-87ef-4d66-90ad-e4f6218eb8a0"&gt;https://github.com/user-attachments/assets/afb370d3-87ef-4d66-90ad-e4f6218eb8a0&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h2 id="view-the-editor-"&gt;View the editor.&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;In Action Edit, long press the label icon.&lt;/li&gt;
+&lt;li&gt;Outside the action edit and macro edit, long press the label icon.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;If a text field has the focus, it will set the changes after closing.&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/user-attachments/assets/61c6c784-1d91-4b72-a5c0-eb614f05daf5"&gt;https://github.com/user-attachments/assets/61c6c784-1d91-4b72-a5c0-eb614f05daf5&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;h1 id="credits-"&gt;Credits:&lt;/h1&gt;
+&lt;ol&gt;
+&lt;li&gt;Tasker action, event, and state ID mappings were extracted and adapted from Map-Tasker by mctinker. &lt;a href="https://raw.githubusercontent.com/mctinker/Map-Tasker/refs/heads/Master/maptasker/assets/json/task_all_actions.json"&gt;link&lt;/a&gt;.&lt;/li&gt;
+&lt;/ol&gt;</d>
+			<g>Data,Utility</g>
+			<p>true</p>
+			<t>⬇️ Import Tasker Kit</t>
+		</Share>
 		<ProfileVariable sr="pv0">
 			<clearout>false</clearout>
 			<exportval></exportval>
@@ -615,7 +719,7 @@ The full command&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES4&gt;
 			<pvci>true</pvci>
 			<pvd>Select folder first to save necessary files</pvd>
 			<pvdn>Tasker Kit Directory</pvdn>
-			<pvid>126</pvid>
+			<pvid>125</pvid>
 			<pvit>pj</pvit>
 			<pvn>%taskerkit_directory</pvn>
 			<pvt>ds</pvt>
@@ -628,7 +732,7 @@ The full command&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES4&gt;
 			<pvci>false</pvci>
 			<pvd></pvd>
 			<pvdn>Log this project</pvdn>
-			<pvid>126</pvid>
+			<pvid>125</pvid>
 			<pvit>pj</pvit>
 			<pvn>%taskerkit_log_this_project</pvn>
 			<pvt>b</pvt>
@@ -638,10 +742,10 @@ The full command&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES4&gt;
 			<clearout>false</clearout>
 			<exportval>false</exportval>
 			<immutable>false</immutable>
-			<pvci>true</pvci>
+			<pvci>false</pvci>
 			<pvd></pvd>
 			<pvdn>Queue marker</pvdn>
-			<pvid>126</pvid>
+			<pvid>125</pvid>
 			<pvit>pj</pvit>
 			<pvn>%taskerkit_queue_exist</pvn>
 			<pvt>b</pvt>
@@ -651,7 +755,7 @@ The full command&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES4&gt;
 	</Project>
 	<Task sr="task330">
 		<cdate>1794404744791</cdate>
-		<edate>1796088145479</edate>
+		<edate>1796530605838</edate>
 		<id>330</id>
 		<pri>100</pri>
 		<Action sr="act0" ve="7">
@@ -997,7 +1101,7 @@ taskerKit.TaskResultManager.getResult();</Str>
 	</Task>
 	<Task sr="task672">
 		<cdate>1793628446601</cdate>
-		<edate>1796529561004</edate>
+		<edate>1796613014126</edate>
 		<id>672</id>
 		<nme>☀️ Initiate Tasker Kit</nme>
 		<pri>100</pri>
@@ -1326,9 +1430,10 @@ taskerKit.TaskResultManager.getResult();</Str>
 	</Task>
 	<Task sr="task733">
 		<cdate>1796276197068</cdate>
-		<edate>1796529524048</edate>
+		<edate>1796555225198</edate>
 		<id>733</id>
 		<nme>⬇️ Import Tasker Kit</nme>
+		<pri>100</pri>
 		<Action sr="act0" ve="7">
 			<code>474</code>
 			<Str sr="arg0" ve="3">import bsh.This;
@@ -1595,7 +1700,7 @@ taskerKit.TaskResultManager.getResult();</Str>
 	</Task>
 	<Task sr="task773">
 		<cdate>1794404953395</cdate>
-		<edate>1796219147874</edate>
+		<edate>1796530528100</edate>
 		<id>773</id>
 		<pri>100</pri>
 		<Action sr="act0" ve="7">
